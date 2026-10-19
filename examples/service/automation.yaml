@@ -1,0 +1,772 @@
+# Enable rules after configuring the local database.
+schema_version: pg_diag_service/v1
+default_profile: full_5m
+sampling:
+  interval: 5s
+  timeout: 2s
+  max_gap: 15s
+archive:
+  retention: 30d
+  max_total_bytes: 1000000000
+  cleanup_interval: 5m
+profiles:
+  full_5m:
+    label: Full report - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      all: true
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: false
+      log_depth_time_min: 10
+  tables_5m:
+    label: DBA / Dev - Table DML, scans and I/O - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - snapshot_delta_workload.table_dml_delta
+      - snapshot_delta_workload.table_scan_delta
+      - snapshot_delta_workload.table_io_delta
+      - snapshot_charts_db.tables_top_tuple_access_rate
+      - snapshot_charts_db.tables_top_dml_rate
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  cpu_sql_5m:
+    label: DBA / Dev - CPU and SQL - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      tags:
+      - CPU
+      - SQL
+      - Waits
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  waits_5m:
+    label: DBA / Dev - Sessions, waits and locks - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - activity_locks.connection_pressure
+      - activity_locks.session_states
+      - activity_locks.wait_events
+      - activity_locks.wait_event_sample_profile
+      - activity_locks.lock_waits
+      - activity_locks.blocking_lock_tree
+      - activity_locks.lock_modes
+      - snapshot_charts_db.activity_sessions_by_state
+      - snapshot_charts_db.database_backends
+      - snapshot_charts_db.database_deadlocks
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  locks_now:
+    label: DBA / Dev - Blocking queries - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - activity_locks.lock_waits
+      - activity_locks.blocking_lock_tree
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  logs_recent:
+    label: DBA / Dev - Recent server logs
+    command: logs
+    timeout: 10m
+    log_source: postgres_csv
+    selection:
+      all: true
+    parameters:
+      log_depth_time_min: 10
+      output_format:
+      - html
+      - json
+  # Targeted DBA, developer and security diagnostics. All profiles remain editable in the UI.
+  health_now:
+    label: DBA - Health and capacity - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - overview.version_eol_status
+      - overview.database_volume
+      - overview.durability_safety_settings
+      - overview.stat_reset_times
+      - activity_locks.connection_pressure
+      - storage_vacuum.database_wraparound
+      - storage_vacuum.sequence_status
+      - cluster_inventory.pending_restart_settings
+      - cluster_inventory.configuration_file_errors
+      - os.disk_usage
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  connections_now:
+    label: DBA / Dev - Connections and idle sessions - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - activity_locks.connection_pressure
+      - activity_locks.session_states
+      - activity_locks.wait_events
+      - activity_locks.idle_in_transaction
+      - backend_os.backend_activity
+      - users_roles.session_usage
+      - cluster_inventory.login_roles_without_connection_limit
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  transactions_now:
+    label: DBA / Dev - Long and idle transactions - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - activity_locks.long_transactions
+      - activity_locks.idle_in_transaction
+      - activity_locks.lock_waits
+      - activity_locks.blocking_lock_tree
+      - storage_vacuum.prepared_xacts
+      - storage_vacuum.xmin_horizon
+      - storage_vacuum.xmin_horizon_blockers
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  sql_hotspots_5m:
+    label: DBA / Dev - Slow and frequent SQL - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - overview.stat_reset_times
+      - sql_workload.pg_stat_statements_capabilities
+      - sql_workload.top_sql_by_total_time
+      - sql_workload.top_sql_by_mean_time
+      - sql_workload.top_sql_by_calls
+      - snapshot_delta_workload.sql_time_delta
+      - snapshot_delta_workload.sql_io_delta
+      - snapshot_delta_workload.sql_temp_io_delta
+      - snapshot_delta_workload.sql_wal_delta
+      - snapshot_delta_workload.sql_planning_delta
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  io_5m:
+    label: DBA / Dev - Disk I/O and temporary files - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - wal_io_checkpoints.pg_stat_io
+      - sql_workload.top_sql_by_shared_io
+      - sql_workload.top_sql_by_temp_io
+      - object_workload.table_io
+      - snapshot_delta_workload.postgresql_io_delta
+      - snapshot_delta_workload.sql_io_delta
+      - snapshot_delta_workload.sql_temp_io_delta
+      - snapshot_charts_os.os_disk_read_throughput
+      - snapshot_charts_os.os_disk_write_throughput
+      - snapshot_charts_os.os_disk_iops
+      - snapshot_charts_os.os_disk_latency
+      - snapshot_charts_db.database_temp_bytes_rate
+      - snapshot_charts_db.database_io_time_rate
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  memory_5m:
+    label: DBA - Memory, swap and buffer cache - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - os.memory_info
+      - os.cgroup_limits
+      - os.postgresql_huge_pages
+      - snapshot_charts_os.os_memory_usage
+      - snapshot_charts_os.os_memory_pressure
+      - snapshot_charts_db.database_temp_bytes_rate
+      - snapshot_charts_db.database_page_fault_rate
+      - buffer_cache.utilization
+      - buffer_cache.usage_count_distribution
+      - buffer_cache.dirty_and_pinned
+      - buffer_cache.top_relations
+      - buffer_cache.top_dirty_relations
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  wal_checkpoints_5m:
+    label: DBA - WAL, checkpoints and archiving - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - wal_io_checkpoints.wal_statistics
+      - wal_io_checkpoints.wal_archiver
+      - wal_io_checkpoints.checkpointer
+      - snapshot_delta_workload.wal_activity_delta
+      - snapshot_delta_workload.checkpointer_delta
+      - snapshot_delta_workload.background_writer_delta
+      - snapshot_delta_workload.wal_archiver_delta
+      - snapshot_charts_db.wal_growth_rate
+      - snapshot_charts_db.checkpoint_trigger_events
+      - snapshot_charts_db.checkpoint_write_sync_time_delta
+      - snapshot_charts_db.writer_pressure_events
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  replication_5m:
+    label: DBA - Replication lag and conflicts - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - replication.physical_replication
+      - replication.replication_slots
+      - replication.wal_receiver
+      - replication.synchronous_replication_status
+      - replication.standby_recovery_state
+      - replication.subscription_workers
+      - replication.subscription_table_sync
+      - snapshot_delta_workload.physical_replication_progress_delta
+      - snapshot_delta_workload.standby_recovery_conflicts_delta
+      - snapshot_delta_workload.subscription_errors_conflicts_delta
+      - snapshot_delta_workload.logical_decoding_slot_delta
+      - snapshot_charts_db.replication_sender_lag_bytes
+      - snapshot_charts_db.replication_sender_lag_seconds
+      - snapshot_charts_db.standby_replay_lag_bytes
+      - snapshot_charts_db.standby_replay_delay
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  slots_now:
+    label: DBA - Replication slots and retained WAL - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - replication.replication_slots
+      - replication.replication_capacity
+      - replication.physical_replication
+      - replication.subscription_workers
+      - storage_vacuum.xmin_horizon_blockers
+      - wal_io_checkpoints.wal_position
+      - storage_vacuum.database_wraparound
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  vacuum_5m:
+    label: DBA - Autovacuum and maintenance - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - storage_vacuum.autovacuum_queue
+      - storage_vacuum.xmin_horizon_blockers
+      - storage_vacuum.database_wraparound
+      - maintenance_progress.vacuum_progress
+      - maintenance_progress.create_index_progress
+      - maintenance_progress.cluster_progress
+      - activity_locks.long_transactions
+      - snapshot_delta_workload.table_maintenance_delta
+      - snapshot_charts_db.tables_top_dml_rate
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  wraparound_now:
+    label: DBA - Transaction ID wraparound - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - storage_vacuum.database_wraparound
+      - storage_vacuum.xmin_horizon
+      - storage_vacuum.xmin_horizon_blockers
+      - storage_vacuum.prepared_xacts
+      - storage_vacuum.autovacuum_queue
+      - activity_locks.long_transactions
+      - activity_locks.idle_in_transaction
+      - replication.replication_slots
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  bloat_now:
+    label: DBA - Table/index bloat and capacity - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - storage_vacuum.table_size_detailed
+      - storage_vacuum.table_bloat_candidates
+      - storage_vacuum.index_bloat_candidates
+      - object_workload.table_workload
+      - indexes.large_indexes
+      - overview.database_volume
+      - os.disk_usage
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  indexes_now:
+    label: DBA / Dev - Index and constraint health - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - indexes.invalid_indexes
+      - indexes.unused_indexes
+      - indexes.redundant_indexes
+      - indexes.duplicate_indexes
+      - indexes.foreign_keys_without_index
+      - indexes.tables_without_pk_or_unique
+      - indexes.large_indexes
+      - indexes.unvalidated_constraints
+      - indexes.collation_version_mismatches
+      - object_workload.index_workload
+      - overview.stat_reset_times
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  configuration_now:
+    label: DBA - Configuration and upgrade checks - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - overview.server_version
+      - overview.version_eol_status
+      - overview.pg_config
+      - overview.pg_settings
+      - overview.durability_safety_settings
+      - overview.corruption_suppression_settings
+      - cluster_inventory.pending_restart_settings
+      - cluster_inventory.configuration_file_errors
+      - cluster_inventory.extensions
+      - indexes.collation_version_mismatches
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  # Developer workflows complement the shared DBA / Dev presets above.
+  dev_functions_5m:
+    label: Dev - Function calls and execution time - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - overview.pg_settings
+      - overview.stat_reset_times
+      - object_workload.function_workload
+      - snapshot_delta_workload.function_time_delta
+      - sql_workload.pg_stat_statements_capabilities
+      - sql_workload.top_sql_by_total_time
+      - snapshot_delta_workload.sql_time_delta
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  dev_bulk_writes_5m:
+    label: Dev - Bulk writes, HOT updates and WAL - 5 minutes
+    command: snapshots
+    timeout: 15m
+    selection:
+      item_ids:
+      - overview.stat_reset_times
+      - sql_workload.pg_stat_statements_capabilities
+      - sql_workload.top_sql_by_wal
+      - snapshot_delta_workload.sql_wal_delta
+      - object_workload.table_workload
+      - snapshot_delta_workload.table_dml_delta
+      - snapshot_delta_workload.table_io_delta
+      - snapshot_delta_workload.index_usage_delta
+      - snapshot_charts_db.tables_top_update_rate
+      - snapshot_charts_db.tables_top_hot_update_rate
+      - snapshot_charts_db.wal_growth_rate
+    parameters:
+      duration_seconds: 300
+      interval_seconds: 5
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  dev_schema_now:
+    label: Dev - Schema and migration checks - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - indexes.invalid_indexes
+      - indexes.unvalidated_constraints
+      - indexes.foreign_keys_without_index
+      - indexes.tables_without_pk_or_unique
+      - object_workload.disabled_triggers
+      - storage_vacuum.sequence_status
+      - indexes.collation_version_mismatches
+      - maintenance_progress.create_index_progress
+      - activity_locks.lock_waits
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  dev_recorded_plans:
+    label: Dev - Recorded query plans (auto_explain) - last 10 minutes
+    command: logs
+    timeout: 5m
+    selection:
+      item_ids:
+      - server_log.auto_explain_plans
+      - server_log.query_resource_events
+      - server_log.query_termination_events
+      - server_log.log_files_overview
+    parameters:
+      output_format:
+      - html
+      - json
+      log_depth_time_min: 10
+    log_source: instance
+  security_baseline_now:
+    label: Security - Baseline review - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      tags:
+      - Security
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  security_roles_now:
+    label: Security - Roles and privileged memberships - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - users_roles.roles_inventory
+      - users_roles.password_validity
+      - users_roles.role_membership
+      - users_roles.effective_role_membership
+      - users_roles.admin_option_holders
+      - users_roles.role_database_settings
+      - cluster_inventory.privileged_roles
+      - cluster_inventory.privileged_login_roles
+      - cluster_inventory.predefined_admin_role_membership
+      - cluster_inventory.role_password_hashes
+      - cluster_inventory.login_roles_without_connection_limit
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  security_auth_now:
+    label: Security - Authentication and pg_hba - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - overview.password_encryption
+      - overview.password_complexity
+      - overview.auth_timeout_delay
+      - users_roles.hba_rules
+      - users_roles.ident_mappings
+      - cluster_inventory.pg_hba_insecure_auth_methods
+      - cluster_inventory.pg_hba_broad_network_ranges
+      - cluster_inventory.pg_hba_generic_database_or_user
+      - cluster_inventory.remote_superuser_access
+      - cluster_inventory.pg_hba_file_permissions
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  security_tls_now:
+    label: Security - TLS and network exposure - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - overview.listen_addresses_exposure
+      - overview.tls_server_configuration
+      - overview.weak_tls_ciphers
+      - users_roles.connection_security
+      - cluster_inventory.pg_hba_tls_enforcement
+      - cluster_inventory.unix_socket_permissions
+      - os.tls_key_file_permissions
+      - os.firewall_postgres_exposure
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  security_privileges_now:
+    label: DBA / Dev / Security - Object privileges and PUBLIC grants - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - users_roles.database_privileges
+      - users_roles.tablespace_privileges
+      - users_roles.parameter_privileges
+      - users_roles.language_privileges
+      - users_roles.object_privileges_by_grantee
+      - users_roles.relation_privileges_detail
+      - users_roles.column_privileges
+      - users_roles.default_privileges
+      - users_roles.large_object_privileges
+      - users_roles.foreign_server_access
+      - cluster_inventory.schema_privilege_matrix
+      - cluster_inventory.public_schema_privileges
+      - cluster_inventory.non_public_schema_privileges
+      - object_workload.excessive_dml_privileges
+      - object_workload.default_privileges_public_grants
+      - object_workload.direct_user_grants
+      - object_workload.grant_option_holders
+      - object_workload.sequence_privileges
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  security_rls_definer_now:
+    label: DBA / Dev / Security - RLS and SECURITY DEFINER - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - object_workload.rls_configuration
+      - object_workload.rls_table_privilege_mismatch
+      - users_roles.rls_policies_by_role
+      - object_workload.security_definer_functions
+      - object_workload.function_execute_privileges
+      - object_workload.security_definer_owner_drift
+      - users_roles.language_privileges
+      - cluster_inventory.installed_risky_extensions
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  security_ownership_now:
+    label: DBA / Dev / Security - Ownership and ACL drift - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - object_workload.object_owner_drift
+      - object_workload.database_owner_mismatch
+      - object_workload.schema_owner_drift
+      - object_workload.object_acl_drift
+      - object_workload.extension_objects_acl_drift
+      - object_workload.superuser_owned_user_objects
+      - object_workload.orphaned_object_owners
+      - object_workload.sequence_table_owner_mismatch
+      - users_roles.object_ownership_by_role
+      - users_roles.publication_ownership
+      - users_roles.subscription_ownership
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  security_os_now:
+    label: Security - Filesystem and service permissions - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - cluster_inventory.pgdata_permissions
+      - cluster_inventory.pg_hba_file_permissions
+      - cluster_inventory.postgres_client_secret_files
+      - os.postgres_config_file_permissions
+      - os.tls_key_file_permissions
+      - os.log_file_permissions
+      - os.postgres_binary_integrity
+      - os.extension_directory_permissions
+      - os.tablespace_directory_permissions
+      - os.wal_archive_directory_permissions
+      - os.backup_repository_permissions
+      - os.postgres_os_group_members
+      - os.sudoers_postgres_escalation
+      - os.postgres_service_hardening
+      - os.postgres_env_secret_leaks
+      - os.postgres_history_files
+      - os.world_writable_paths_in_pg_tree
+      - os.symlinks_in_sensitive_paths
+      - os.procfs_hardening
+      - os.core_dump_policy
+      - os.disk_encryption_status
+      - os.postgres_cron_timer_scripts
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  security_audit_now:
+    label: Security - Audit and logging configuration - current state
+    command: one-shot
+    timeout: 5m
+    selection:
+      item_ids:
+      - overview.security_logging_settings
+      - cluster_inventory.pgaudit_configuration
+      - replication.log_replication_commands
+      - os.log_file_permissions
+      - overview.auth_timeout_delay
+      - cluster_inventory.pending_restart_settings
+      - cluster_inventory.configuration_file_errors
+    parameters:
+      output_format:
+      - html
+      - json
+      disable_ddl: true
+      log_depth_time_min: 0
+  security_auth_failures:
+    label: DBA / Dev / Security - Authentication failures - last 10 minutes
+    command: logs
+    timeout: 5m
+    selection:
+      item_ids:
+      - server_log.authentication_failures
+      - server_log.error_chronology
+      - server_log.top_errors
+      - server_log.top_warnings
+      - server_log.log_files_overview
+    parameters:
+      output_format:
+      - html
+      - json
+      log_depth_time_min: 10
+    log_source: instance
+rules:
+- id: sustained_cpu
+  enabled: false
+  condition:
+    metric: host.cpu_busy_pct
+    aggregate: mean
+    window: 3m
+    operator: gt
+    value: 90
+  for: 30s
+  recovery:
+    condition:
+      metric: host.cpu_busy_pct
+      aggregate: mean
+      window: 1m
+      operator: lt
+      value: 70
+    for: 1m
+  cooldown: 20m
+  profile: full_5m
+- id: long_lock_wait
+  enabled: false
+  condition:
+    metric: pg.lock_wait_max_seconds
+    aggregate: last
+    operator: gte
+    value: 30
+  for: 0s
+  recovery:
+    condition:
+      metric: pg.lock_waiting_sessions
+      aggregate: last
+      operator: eq
+      value: 0
+    for: 30s
+  cooldown: 10m
+  profile: waits_5m

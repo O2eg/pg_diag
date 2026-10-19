@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pg_diag · Local diagnostics</title>
+  <link rel="stylesheet" href="/assets/report.css">
+  <link rel="stylesheet" href="/assets/service.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body class="service-app service-signed-out">
+  <header class="app-header">
+    <div class="shell service-heading">
+      <div class="service-project">
+        <h1>pg_diag</h1>
+        <div class="runtime">Local diagnostics</div>
+        <div id="generator-info" class="runtime">pg_diag version {{PG_DIAG_VERSION}}</div>
+        <div id="host-summary" class="runtime service-host" hidden></div>
+        <div class="runtime project-links" aria-label="Project links">
+          <a class="project-link" href="https://github.com/O2eg/pg_diag" target="_blank" rel="noopener noreferrer">
+            <svg class="project-link-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M5 3.5h6.5a1 1 0 0 1 1 1V13"></path>
+              <path d="M4 2.5h6.5a1 1 0 0 1 1 1v9.5"></path>
+              <path d="M4 2.5A1.5 1.5 0 0 0 2.5 4v8A1.5 1.5 0 0 1 4 10.5h8.5"></path>
+            </svg>
+            <span>github.com/O2eg/pg_diag</span>
+          </a>
+          <a class="project-link" href="https://o2eg.com/" target="_blank" rel="noopener noreferrer">
+            <svg class="project-link-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="5.5"></circle>
+              <path d="M2.5 8h11"></path>
+              <path d="M8 2.5c1.7 1.5 2.6 3.3 2.6 5.5S9.7 12 8 13.5C6.3 12 5.4 10.2 5.4 8S6.3 4 8 2.5Z"></path>
+            </svg>
+            <span>o2eg.com</span>
+          </a>
+          <a class="project-link" href="https://t.me/O2egg" target="_blank" rel="noopener noreferrer">
+            <svg class="project-link-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M14 2.5 2 7.4l4.3 1.5"></path>
+              <path d="M14 2.5 9.5 13.5 6.3 8.9"></path>
+              <path d="M6.3 8.9 10 5.8"></path>
+            </svg>
+            <span>t.me/O2egg</span>
+          </a>
+        </div>
+      </div>
+      <div class="service-header-controls">
+        <label class="theme-toggle header-theme-toggle" title="Switch theme">
+          <span>Dark</span>
+          <input id="theme" type="checkbox" aria-label="Light theme">
+          <span>Light</span>
+        </label>
+        <div id="session-actions" class="service-actions" hidden>
+          <span id="account" class="badge source" hidden></span>
+          <button class="btn ghost" id="logout" type="button" hidden>Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <nav class="service-navigation" id="navigation" aria-label="Main navigation" hidden>
+    <div class="shell service-tabs">
+      <button class="report-nav-button section-link" type="button" data-view="reports">Reports</button>
+      <button class="report-nav-button section-link" type="button" data-view="instances">Instances</button>
+      <button class="report-nav-button section-link writer-only" type="button" data-view="new">New report</button>
+      <button class="report-nav-button section-link writer-only" type="button" data-view="jobs">Jobs</button>
+      <button class="report-nav-button section-link writer-only" type="button" data-view="automation">Automation</button>
+      <button class="report-nav-button section-link writer-only" type="button" data-view="settings">Settings</button>
+    </div>
+  </nav>
+  <main class="shell service-main">
+    <div id="message" class="service-message" role="status" hidden></div>
+    <section id="login-view" class="service-panel service-login" hidden>
+      <div class="service-panel-title"><h2>Sign in</h2></div>
+      <form id="login-form" class="service-body service-grid single">
+        <label class="field"><span>Username</span><input class="input" name="username" autocomplete="username" required></label>
+        <label class="field"><span>Password</span><input class="input" name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary" type="submit">Sign in</button>
+      </form>
+    </section>
+    <section data-page="reports" hidden>
+      <div class="service-page-title"><div><h2>Reports</h2><p class="muted">Collected diagnostics, ready to download.</p></div><div class="service-actions writer-only"><button id="delete-archives" class="btn danger" type="button" hidden>Delete</button><button class="btn primary" data-view="new">New report</button></div></div>
+      <div class="service-panel"><div class="service-panel-title"><strong>Report archives</strong><span id="archive-size" class="badge source">0 B / 1 GB</span></div><div id="reports-table"></div></div>
+    </section>
+    <section data-page="jobs" hidden>
+      <div class="service-page-title"><div><h2>Jobs</h2><p class="muted">Manual and automatic collections share one history.</p></div><button class="btn primary" data-view="new">New report</button></div>
+      <div id="slots" class="service-grid"></div>
+      <section id="job-detail" class="service-panel" hidden>
+        <div class="service-panel-title"><strong id="job-title"></strong><div id="job-actions" class="service-actions"></div></div>
+        <div class="service-body">
+          <div class="service-actions"><span id="job-status" class="badge source"></span><span id="job-time" class="muted"></span></div>
+          <p id="job-target"></p>
+          <progress id="job-progress" max="100" aria-label="Collection progress"></progress>
+          <p id="job-progress-label" class="muted" role="status"></p>
+          <div id="job-error" class="service-message" hidden></div>
+          <details><summary>Parameters and trigger</summary><pre id="job-parameters" class="service-json"></pre></details>
+          <div class="service-console-title"><strong>Collection output</strong><label><input id="autoscroll" type="checkbox" checked> Auto-scroll</label></div>
+          <pre id="job-output" class="service-console" aria-label="Collection output"></pre>
+        </div>
+      </section>
+      <div class="service-panel"><div class="service-panel-title"><strong>Collection history</strong></div><div id="jobs-table"></div></div>
+      <details class="service-panel"><summary class="service-panel-title">Recent events</summary><div id="events-table"></div></details>
+    </section>
+    <section data-page="new" hidden>
+      <div class="service-page-title"><div><h2>New report</h2><p class="muted">Choose a profile, then adjust what to collect.</p></div></div>
+      <div class="service-panel"><div class="service-panel-title"><strong>Collection profile</strong></div>
+        <form id="report-form" class="service-body">
+          <fieldset class="service-target">
+            <legend>Report target</legend>
+            <div class="service-grid">
+              <label class="field"><span>PostgreSQL instance</span><select id="target-instance" class="select" required></select></label>
+              <label class="field"><span>Database</span><select id="target-database" class="select" required></select></label>
+            </div>
+            <p id="target-summary" class="muted"></p>
+            <p id="target-log-directory"></p>
+            <p id="target-error" class="service-message error" hidden></p>
+            <p class="muted">SQL is collected from the selected database. Server logs cover all databases on that instance. Presets change collection parameters; the selected target stays the same.</p>
+          </fieldset>
+          <div class="service-grid">
+            <label class="field"><span>Preset</span><select id="profile-preset" class="select"></select></label>
+            <label class="field"><span>Profile name</span><input id="profile-label" class="input" maxlength="160" required></label>
+            <label class="field"><span>Mode</span><select id="command" class="select"><option>snapshots</option><option>one-shot</option><option>logs</option></select></label>
+            <label class="field"><span>Execution timeout</span><input id="timeout" class="input" value="15m" required></label>
+            <label class="field snapshot-field"><span>Observation duration (seconds)</span><input id="duration" class="input" type="number" min="30" max="86400" step="any" value="300" required></label>
+            <label class="field snapshot-field"><span>Sampling interval (seconds)</span><input id="interval" class="input" type="number" min="5" max="600" step="any" value="5" required></label>
+            <label class="field"><span>Log depth (minutes; 0 disables)</span><input id="log-depth" class="input" type="number" min="0" max="10080" value="10" required></label>
+            <label class="field"><span>Output formats</span><select id="formats" class="select"><option value="html,json">HTML + JSON</option><option value="html">HTML</option><option value="json">JSON</option></select></label>
+            <fieldset id="item-types" class="field service-item-types" aria-describedby="item-types-help">
+              <legend>Item types</legend>
+              <div class="service-tags service-type-choices">
+                <label><input type="checkbox" name="item_type" value="table"> Table</label>
+                <label><input type="checkbox" name="item_type" value="text"> Text</label>
+                <label><input type="checkbox" name="item_type" value="chart"> Chart</label>
+                <label><input type="checkbox" name="item_type" value="delta"> Delta</label>
+              </div>
+              <small id="item-types-help" class="muted">Select any combination. No selection includes all compatible types.</small>
+            </fieldset>
+          </div>
+          <div class="service-actions service-options"><label class="ddl-field"><input id="disable-ddl" type="checkbox"> Skip DDL extraction</label><label><input id="strip-meta" type="checkbox"> Strip source metadata</label></div>
+          <div class="service-grid single">
+            <label class="field"><span>Item selection</span><select id="selection-mode" class="select"><option value="all">All compatible items</option><option value="item_ids">Choose item IDs</option><option value="tags">Choose tags (any match)</option></select></label>
+            <div id="tag-picker" class="service-tags" hidden></div>
+            <div id="item-picker" hidden><input id="item-search" class="input" placeholder="Find an item by name, ID or tag" aria-label="Search report items"><div id="item-choices" class="service-item-choices"></div></div>
+          </div>
+          <p id="selection-summary" class="muted" role="status"></p>
+          <p id="profile-note" class="muted"></p>
+          <details><summary>Effective parameters</summary><pre id="profile-preview" class="service-json"></pre></details>
+          <div class="service-actions service-form-footer">
+            <button class="btn primary" id="run-report" type="submit">Run report</button>
+            <input id="save-profile-id" class="input service-short" placeholder="Profile ID" aria-label="Profile ID to save" maxlength="80">
+            <button class="btn" id="save-profile" type="button">Save profile</button>
+          </div>
+        </form>
+      </div>
+    </section>
+    <section data-page="instances" hidden>
+      <div class="service-page-title"><div><h2>PostgreSQL instances</h2><p class="muted">Local servers, databases, connections and replication slots. The diagnostic target is marked below.</p></div><span id="instances-time" class="muted"></span></div>
+      <div id="instances-error" class="service-message error" hidden></div>
+      <div class="service-panel"><div class="service-panel-title"><strong>Instances on this host</strong></div><div id="instances-table"></div></div>
+      <p class="muted">Connections refresh every 15 seconds. Counts include client sessions only and exclude this inventory check. Idle in tx includes aborted transactions.</p>
+      <div class="service-panel"><div class="service-panel-title"><strong>Replication slots</strong></div><div id="replication-slots-table"></div></div>
+      <p class="muted">Discovery covers PostgreSQL processes visible to this service. Additional instances use the configured database user and local passfile.</p>
+    </section>
+    <section data-page="automation" hidden>
+      <div class="service-page-title"><div><h2>Automation</h2><p class="muted">Capture diagnostics when a configured threshold is reached.</p></div><div class="service-actions"><span id="daemon-badge" class="badge source">Daemon status</span><button id="start-daemon" class="btn primary" type="button" disabled>Start daemon</button><button id="stop-daemon" class="btn danger" type="button" hidden>Stop daemon</button><button id="apply-rules" class="btn primary" type="button" disabled>Apply rules</button></div></div>
+      <div class="service-panel"><div class="service-body"><div id="daemon-revision" role="status"></div><p class="muted">Valid saved rules are picked up automatically. Apply rules requests an immediate update and waits for the daemon to confirm it. Stop also cancels an active automatic collection.</p><div id="rules-stale" class="service-actions" hidden><span>The rules file changed. Reload it to review the current rules.</span><button id="reload-rules" class="btn" type="button">Reload rules</button></div></div></div>
+      <div id="daemon-error" class="service-message error" hidden></div>
+      <div class="service-panel"><div class="service-panel-title"><strong>Latest measurements</strong><span id="metric-time" class="muted"></span></div><div id="metrics-table"></div></div>
+      <div class="service-panel"><div class="service-panel-title"><strong>Trigger rules</strong><button class="btn" id="new-rule">Add rule</button></div><div id="rules-table"></div></div>
+      <section id="rule-editor" class="service-panel" hidden>
+        <div class="service-panel-title"><strong>Rule builder</strong></div>
+        <form id="rule-form" class="service-body">
+          <div class="service-grid">
+            <label class="field"><span>Rule ID</span><input id="rule-id" class="input" required maxlength="80"></label>
+            <label class="field"><span>Report profile</span><select id="rule-profile" class="select"></select></label>
+            <label class="field"><span>Confirm condition for</span><input id="rule-for" class="input" value="0s" required></label>
+            <label class="field"><span>Cooldown after collection</span><input id="rule-cooldown" class="input" value="10m" required></label>
+          </div>
+          <p><label><input id="rule-enabled" type="checkbox"> Enabled</label></p>
+          <h3>Trigger condition</h3><div id="rule-condition"></div>
+          <h3>Recovery condition</h3><div id="rule-recovery"></div>
+          <label class="field service-options"><span>Confirm recovery for</span><input id="recovery-for" class="input service-short" value="30s" required></label>
+          <div class="service-actions service-form-footer"><button class="btn primary" type="submit">Save rule</button><button class="btn" id="discard-rule" type="button">Close</button><button class="btn" id="delete-rule" type="button">Delete rule</button></div>
+        </form>
+      </section>
+    </section>
+    <section data-page="settings" hidden>
+      <div class="service-page-title"><div><h2>Settings</h2><p class="muted">Forms and YAML use the same configuration.</p></div></div>
+      <div class="service-panel"><div class="service-panel-title"><strong>Archive retention</strong><span class="badge source">1 GB shared quota</span></div>
+        <form id="retention-form" class="service-body service-grid">
+          <label class="field"><span>Keep reports for</span><input id="retention" class="input" value="30d" required></label>
+          <label class="field"><span>Cleanup interval</span><input id="cleanup-interval" class="input" value="5m" required></label>
+          <label class="field"><span>Default report profile</span><select id="default-profile" class="select"></select></label>
+          <div class="service-actions service-settings-actions"><button class="btn primary" type="submit">Save settings</button></div>
+        </form>
+      </div>
+      <div class="service-panel"><div class="service-panel-title"><strong>Automation YAML</strong><span id="config-revision" class="muted"></span></div><div class="service-body">
+        <div id="config-error" class="service-message" hidden></div>
+        <textarea id="yaml-editor" class="input service-yaml" spellcheck="false" aria-label="Automation YAML"></textarea>
+        <div class="service-actions service-form-footer"><button id="validate-yaml" class="btn">Validate</button><button id="save-yaml" class="btn primary">Save YAML</button><button id="reload-config" class="btn">Reload from disk</button></div>
+        <p id="config-status" class="muted" role="status"></p>
+      </div></div>
+    </section>
+  </main>
+  <dialog id="delete-archives-dialog" class="service-panel service-dialog" aria-labelledby="delete-archives-title">
+    <div class="service-panel-title"><h2 id="delete-archives-title">Delete archives</h2></div>
+    <form id="delete-archives-form" class="service-body service-grid single">
+      <p id="delete-archives-summary"></p>
+      <ul id="delete-archives-list" class="service-delete-list"></ul>
+      <div id="delete-archives-error" class="service-message error" role="alert" hidden></div>
+      <label class="field"><span>Type 'DELETE'</span><input id="delete-confirmation" class="input" autocomplete="off" spellcheck="false" required autofocus></label>
+      <div class="service-actions service-dialog-actions"><button id="cancel-delete-archives" class="btn" type="button">Cancel</button><button id="confirm-delete-archives" class="btn danger" type="submit" disabled>Delete</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

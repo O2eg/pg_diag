@@ -1,0 +1,9 @@
+# Replace the placeholders with Argon2id hashes before starting pg-diag-web.
+# See docs/web-daemon.md for an interactive hash-generation command.
+users:
+  operator:
+    role: writer
+    password_hash: REPLACE_WITH_ARGON2ID_HASH
+  viewer:
+    role: reader
+    password_hash: REPLACE_WITH_ANOTHER_ARGON2ID_HASH

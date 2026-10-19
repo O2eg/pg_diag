@@ -25,6 +25,7 @@ def render_html(artifact: dict[str, Any], *, validate: bool = True) -> str:
     payload = _safe_json_payload(artifact)
     title = html.escape(artifact["report"]["title"])
     replacements = {
+        "__PG_DIAG_REPORT_CSS__": _inline_style(_read_render_resource("styles", "report.css")),
         "__TITLE__": title,
         "__PG_DIAG_CONFIGURATOR_PAGE__": _safe_json_payload(
             _read_render_resource("vendor", "pg-configurator.html")

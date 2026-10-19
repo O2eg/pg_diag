@@ -2,6 +2,15 @@
 
 This directory contains unit and integration tests for `pg_diag`.
 
+Web/daemon checks and their optional dependencies are documented in
+[Web interface and automatic diagnostics](../docs/web-daemon.md#development-checks).
+They cover real subprocess ownership/cancellation, HTTP roles and CSRF, the
+browser workflow, and an opt-in temporary local PostgreSQL cluster with lock
+triggers, report collection and a short pgbench comparison. Unit CI installs
+the web extra, and Python 3.12 CI exercises both report and service interfaces
+in Chromium. Release tests also install the web extra; distribution smoke tests
+still install the core wheel alone.
+
 For existing JSON/HTML files, use the reusable
 [report debugging tools](../tools/report_debug/README.md). They include actual
 graph-to-item clicks, exhaustive cause-route checks, animated SVG inspection,

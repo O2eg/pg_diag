@@ -1,0 +1,19 @@
+schema_version: pg_diag_service/v1
+data_dir: ./state
+automation_file: ./automation.yaml
+pg_diag:
+  executable: pg-diag
+web:
+  listen: 0.0.0.0
+  port: 8080
+  users_file: ./users.yaml
+database:
+  host: 127.0.0.1
+  port: 5432
+  database: postgres
+  user: pgdiag
+  passfile: ./local.pgpass
+log_sources:
+  postgres_csv:
+    directory: /var/log/postgresql
+    timezone: Europe/Moscow
