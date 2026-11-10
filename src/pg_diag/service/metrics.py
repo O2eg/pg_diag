@@ -52,14 +52,16 @@ class Metrics:
             self.connection = await asyncpg.connect(**self.settings.database, timeout=timeout,
                 server_settings={'application_name': 'pg_diag_observer', 'default_transaction_read_only': 'on',
                                  'statement_timeout': str(max(100, int(timeout * 1000)))})
-            readable = await self.connection.fetchval("""SELECT
-                (SELECT rolsuper FROM pg_roles WHERE rolname=current_user)
-                OR pg_has_role(current_user, 'pg_read_all_stats', 'MEMBER')""")
-            if not readable:
-                raise PermissionError('Observer requires pg_read_all_stats to see all client sessions')
             self.waitstart = await self.connection.fetchval("""SELECT EXISTS(
                 SELECT FROM pg_attribute WHERE attrelid='pg_catalog.pg_locks'::regclass
                 AND attname='waitstart' AND NOT attisdropped)""")
+        # Membership alone is insufficient for NOINHERIT roles; privileges can also
+        # be revoked while this persistent connection is open.
+        readable = await self.connection.fetchval("""SELECT
+            (SELECT rolsuper FROM pg_roles WHERE rolname=current_user)
+            OR pg_has_role(current_user, 'pg_read_all_stats', 'USAGE')""")
+        if not readable:
+            raise PermissionError('Observer requires effective pg_read_all_stats privileges to see all client sessions')
         rows = await self.connection.fetch("""SELECT pid, backend_start, state, wait_event_type, wait_event
             FROM pg_stat_activity WHERE backend_type='client backend' AND pid != pg_backend_pid()""")
         result = {
@@ -98,6 +100,8 @@ class Metrics:
         self.last_sample = now
         if 'host.cpu_busy_pct' not in wanted:
             self.cpu = None
+        if 'pg.lock_wait_max_seconds' not in wanted:
+            self.observed.clear()
         self.status = {'time': time.time(), 'errors': {}}
         result = {key: None for key in wanted}
         try:

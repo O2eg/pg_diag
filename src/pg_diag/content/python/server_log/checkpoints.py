@@ -7,7 +7,9 @@ from pg_diag.logscan.query_links import query_columns
 
 from pg_diag.executors.python import PythonSourceContext, PythonSourceResult, table_result
 from pg_diag.logscan.items_common import (
+    coverage_note,
     empty_result_status,
+    event_count_metadata,
     fmt_time,
     resolve_english_window,
 )
@@ -30,15 +32,21 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
         if match is None:
             continue
         events.append((record, match.group(1), match.group(2)))
+        reason_match = _REASON_RE.search(record.message)
+        if (match.group(1) == "checkpoint" and match.group(2) == "starting"
+                and reason_match and "wal" in reason_match.group(1).split()):
+            forced += record.repeat_count
     matched_count = len(events)
     truncated = matched_count > EVENT_LIMIT
+    counts = event_count_metadata(
+        [record for record, _, _ in events],
+        [record for record, _, _ in events[-EVENT_LIMIT:]], EVENT_LIMIT,
+    )
     events = events[-EVENT_LIMIT:]
     rows: list[dict[str, Any]] = []
     for record, event, phase in reversed(events):  # newest first
         reason_match = _REASON_RE.search(record.message)
         reason = reason_match.group(1) if reason_match else None
-        if event == "checkpoint" and phase == "starting" and reason and "wal" in reason.split():
-            forced += record.repeat_count
         buffers = _BUFFERS_RE.search(record.message)
         timing = _TIMING_RE.search(record.message)
         rows.append(
@@ -58,11 +66,10 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
             }
         )
     result = table_result(rows)
+    result.update(counts)
     inventory = getattr(getattr(context, "server_log", None), "inventory", None) or {}
     result.update(
-        matched_series_count=matched_count,
-        omitted_series_count=max(0, matched_count - EVENT_LIMIT),
-        row_limit=EVENT_LIMIT,
+        forced_checkpoint_count=forced,
         log_utc_offset_seconds=(inventory.get("settings") or {}).get("log_utc_offset_seconds"),
     )
     if not rows:
@@ -75,6 +82,12 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
         )
     severity = "medium" if forced else "ok"
     issues: dict[str, Any] = {}
+    omitted_note = (
+        f" {counts['omitted_event_count']} events omitted from the table by the "
+        f"{EVENT_LIMIT}-row limit; totals and WAL-pressure assessment cover all collected events."
+        if truncated else ""
+    )
+    note = coverage_note(window)
     if forced:
         issues = {
             "summary": {
@@ -84,6 +97,8 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
                 "description": (
                     f"{forced} checkpoint(s) in the window started for wal "
                     "reasons instead of the timed schedule."
+                    + omitted_note
+                    + (f" {note}" if note else "")
                 ),
                 "recommendation": (
                     "Raise max_wal_size or investigate WAL spikes; frequent forced "
@@ -98,7 +113,11 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
                 "severity": "ok",
                 "status": "review",
                 "title": "Only the newest checkpoint events are listed",
-                "description": f"More than {EVENT_LIMIT} events matched the window.",
+                "description": (
+                    f"{counts['matched_event_count']} checkpoint/restartpoint events matched."
+                    + omitted_note
+                    + (f" {note}" if note else "")
+                ),
                 "recommendation": "Narrow --log-depth-time-min for the full picture.",
             },
             "items": [],

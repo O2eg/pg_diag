@@ -109,6 +109,230 @@ def _context(window=None, marker=None, *, mode=None, interval_seconds=None, inve
     )
 
 
+def _duration(offset, duration, stage="statement", *, query="select 1", query_id=7, **kwargs):
+    label = stage if stage == "statement" else stage + " <unnamed>"
+    message = f"duration: {duration} ms"
+    if stage != "duration_only":
+        message += f"  {label}: {query}"
+    return _record(offset, "LOG", message, query=query, query_id=query_id, **kwargs)
+
+
+def _duration_points(result):
+    return [point for series in result.result["series"] for point in series["points"]]
+
+
+def test_duration_queries_separate_stages_and_exclude_plan_records():
+    module = _load("duration_queries")
+    records = [_duration(i, 500 + i, stage) for i, stage in enumerate(
+        ["statement", "execute", "parse", "bind", "duration_only"]
+    )]
+    records += [
+        _record(6, "LOG", "duration: 9000 ms  plan:\nQuery Text: select 1\nResult"),
+        _record(7, "LOG", "unrelated"),
+        _duration(8, 9999, auto_explain_plan=AutoExplainPlan(
+            9999, "text", "Result", 1, True, True, "select 1",
+        )),
+    ]
+    result = module.collect(_context(_window(records)))
+    points = _duration_points(result)
+    assert result.result["raw_event_count"] == result.result["display_point_count"] == 5
+    assert {point["tooltip"]["stage"] for point in points} == {
+        "statement", "execute", "parse", "bind", "duration_only",
+    }
+    assert {s["stack_group"] for s in result.result["series"]} == {
+        "execution", "parse", "bind", "duration_only",
+    }
+    assert all("viewer" not in point for point in points)
+    assert {point["tooltip"]["query_ref"] for point in points} == {"7"}
+
+
+def test_duration_queries_repeated_sql_keeps_maximum_and_database_and_stage_identity():
+    module = _load("duration_queries")
+    repeated = [_duration(i, 20000 + i, "execute", query="COMMIT") for i in range(50)]
+    health = _duration(55, 12463.667, query="SELECT NOT pg_is_in_recovery()", query_id=8)
+    other_database = replace(_duration(56, 6000), database_name="other")
+    result = module.collect(_context(_window([
+        *repeated, health, other_database, _duration(57, 5000),
+        _duration(58, 9000, "parse"), _duration(61, 7000),
+    ])))
+    points = _duration_points(result)
+    assert len(points) == 6
+    assert result.result["grouped_repeat_count"] == 49
+    commit = next(p for p in points if p["tooltip"]["stage"] == "execute")
+    assert commit["value"] == 20049 and commit["tooltip"]["occurrences"] == "50"
+    assert commit["tooltip"]["log_time"].startswith("2026-08-31T10:00:49")
+    assert any(p["tooltip"]["query_ref"] == "8" for p in points)
+    assert result.result["event_counts_by_stage"] == {"execute": 50, "parse": 1, "statement": 4}
+
+
+def test_duration_queries_global_limit_evicts_shorter_groups_across_window(monkeypatch):
+    module = _load("duration_queries")
+    monkeypatch.setattr(module, "POINT_LIMIT", 4)
+    records = [_duration(i, 100000 + i, query_id=i + 1) for i in range(20)]
+    records += [_duration(i * 60, 5000, query_id=100 + i) for i in range(1, 4)]
+    result = module.collect(_context(_window(records)))
+    points = _duration_points(result)
+    assert len(points) == 4
+    assert {p["t"][14:16] for p in points} == {"00"}
+    assert sorted(p["value"] for p in points) == [100016, 100017, 100018, 100019]
+    assert result.result["bucket_omitted_point_count"] == 0
+    assert result.result["global_omitted_point_count"] == 19
+    assert result.result["global_retained_point_count"] == 4
+    assert result.result["minimum_retained_duration_ms"] == 100016
+    assert result.result["omitted_point_count"] == 19
+
+
+def test_duration_queries_global_limit_precedes_bucket_cap_without_refill(monkeypatch):
+    module = _load("duration_queries")
+    monkeypatch.setattr(module, "TOP_QUERIES_PER_BUCKET", 2)
+    context = _context(_window([
+        *[_duration(i, 100 + i, query_id=i + 1) for i in range(5)],
+        _duration(61, 50), _duration(121, 40),
+    ]))
+    context.source = {"settings": {"point_limit": 5}}
+    result = module.collect(context)
+    assert sorted(p["value"] for p in _duration_points(result)) == [103, 104]
+    assert result.result["global_retained_point_count"] == 5
+    assert result.result["global_omitted_point_count"] == 2
+    assert result.result["bucket_omitted_point_count"] == 3
+    assert result.result["point_limit"] == 5
+
+
+def test_duration_queries_global_ties_and_repeated_counts_across_stages():
+    module = _load("duration_queries")
+    context = _context(_window([
+        _duration(1, 100, "parse", query_id=1),
+        _duration(2, 100, "execute", query_id=2),
+        _duration(3, 100, "parse", query_id=3),
+        _duration(4, 20, "execute", query_id=2),
+        _duration(61, 200, "bind", query_id=4),
+    ]))
+    context.source = {"settings": {"point_limit": 3}}
+    result = module.collect(context)
+    points = _duration_points(result)
+    assert {p["tooltip"]["query_ref"] for p in points} == {"1", "2", "4"}
+    assert next(p["tooltip"]["occurrences"] for p in points if p["tooltip"]["stage"] == "execute") == "2"
+    assert result.result["event_counts_by_stage"] == {"bind": 1, "execute": 2, "parse": 2}
+
+
+def test_duration_queries_missing_ids_bare_duration_and_multiline_sql():
+    module = _load("duration_queries")
+    sql = "SELECT\n  1"
+    result = module.collect(_context(_window([
+        _duration(1, 0, query=sql, query_id=0),
+        _duration(2, 100, query=sql, query_id=None),
+        _duration(3, 200, "duration_only", query=None, query_id=3453763311811512237),
+        _duration(4, 300, "duration_only", query=None, query_id=0),
+        _duration(5, 0, query="SELECT 2", query_id=0),
+    ])))
+    points = _duration_points(result)
+    assert len(points) == 4
+    assert sum(p["tooltip"]["query_ref"] is None for p in points) == 2
+    sample = next(p for p in points if p["tooltip"]["query_ref"] == query_reference(sql))
+    assert sample["value"] == 100 and sample["tooltip"]["occurrences"] == "2"
+    assert any(p["value"] == 0 for p in points)
+
+
+def test_duration_queries_timezone_buckets_and_incomplete_coverage():
+    module = _load("duration_queries")
+    context = _context(_window([
+        replace(_duration(2, 5000), utc_offset_seconds=10800),
+        replace(_duration(2, 6000), utc_offset_seconds=7200),
+    ], ranking_complete=False))
+    context.source = {"settings": {"bucket_seconds": 300}}
+    result = module.collect(context)
+    points = _duration_points(result)
+    assert len(points) == 2
+    assert {p["t"] for p in points} == {"2026-08-31T10:00:00+03:00", "2026-08-31T10:00:00+02:00"}
+    assert result.severity_level == "unknown"
+    assert result.result["bucket_seconds"] == 300
+
+
+def test_duration_queries_invalid_settings_empty_and_invalid_duration():
+    import pytest
+    module = _load("duration_queries")
+    for seconds in (True, 0, -1, float("nan"), float("inf"), "60"):
+        context = _context(_window([]))
+        context.source = {"settings": {"bucket_seconds": seconds}}
+        with pytest.raises(ValueError, match="bucket_seconds"):
+            module.collect(context)
+    for limit in (True, 0, -1, 1.5, "2000", None):
+        context = _context(_window([]))
+        context.source = {"settings": {"point_limit": limit}}
+        with pytest.raises(ValueError, match="point_limit"):
+            module.collect(context)
+    result = module.collect(_context(_window([
+        _record(1, "LOG", "duration: " + "9" * 400 + " ms"),
+        _record(2, "LOG", "duration: 100 ms  plan: invalid plan"),
+    ])))
+    assert result.collection_status == "empty"
+    assert result.result["raw_event_count"] == 0
+
+
+def test_top_duration_queries_ranks_groups_and_keeps_full_window_statistics():
+    module = _load("top_duration_queries")
+    records = [_duration(i * 60, 100 + i, query_id=i + 1) for i in range(105)]
+    records += [
+        _duration(7000, 10000, query_id=1),
+        _duration(7001, 2000, query_id=1),
+        _record(7002, "LOG", "duration: 999999 ms  plan:\nQuery Text: select 1\nResult"),
+    ]
+    result = module.collect(_context(_window(records)))
+    rows = _by(result)
+    assert len(rows) == 100
+    assert rows[0]["query_id"] == rows[0]["query_ref"] == "1"
+    assert rows[0]["max_duration_ms"] == 10000
+    assert rows[0]["total_duration_ms"] == 12100
+    assert rows[0]["occurrences"] == 3
+    assert rows[0]["first_time"] == "2026-08-31 10:00:00"
+    assert rows[0]["last_time"] == "2026-08-31 11:56:41"
+    assert rows[1]["max_duration_ms"] == 204
+    assert rows[-1]["max_duration_ms"] == 106
+    assert result.result["raw_event_count"] == 107
+    assert result.result["aggregate_count"] == 105
+    assert result.result["omitted_aggregate_count"] == 5
+
+
+def test_top_duration_queries_separates_database_user_application_and_stage():
+    module = _load("top_duration_queries")
+    base = _duration(1, 100, application_name="psql")
+    records = [base, replace(base, database_name="other"), replace(base, user_name="bob"),
+               replace(base, application_name="OLTP"),
+               _duration(2, 200, "parse", application_name="psql"),
+               _duration(3, 300, "bind", application_name="psql"),
+               _duration(4, 400, "execute", application_name="psql")]
+    result = module.collect(_context(_window(records)))
+    rows = _by(result)
+    assert len(rows) == 7 and all(row["occurrences"] == 1 for row in rows)
+    assert {row["event_type"] for row in rows} == {"statement", "execute", "parse", "bind"}
+    assert all(row["query_id"] == "7" for row in rows)
+
+
+def test_top_duration_queries_handles_hash_ids_and_missing_query_text():
+    module = _load("top_duration_queries")
+    context = _context(_window([
+        _duration(1, 600, query="SELECT 42", query_id=0),
+        _duration(2, 500, "duration_only", query=None, query_id=99),
+        _duration(3, 400, "duration_only", query=None, query_id=None),
+        _duration(4, 300, "duration_only", query=None, query_id=None),
+        _duration(5, 200, "duration_only", query=None, query_id=98),
+    ], ranking_complete=False))
+    context.server_log.query_texts = {"98": "SELECT later_sample"}
+    result = module.collect(context)
+    rows = _by(result)
+    assert rows[0]["query_id"] == rows[0]["query_ref"] == query_reference("SELECT 42")
+    assert rows[1]["query_id"] == "99" and rows[1]["query_ref"] is None
+    assert rows[2]["query_id"] is None and rows[3]["query_id"] is None
+    assert rows[4]["query_ref"] == "98"
+    assert result.severity_level == "unknown"
+
+
+def test_top_duration_queries_empty_window_is_not_an_error():
+    result = _load("top_duration_queries").collect(_context(_window([])))
+    assert result.collection_status == "empty"
+    assert result.result["row_count"] == 0
+
+
 def test_status_mapping_matrix() -> None:
     module = _load("error_chronology")
     cases = [
@@ -141,6 +365,8 @@ def test_message_dependent_items_reject_non_english_locale() -> None:
         "wraparound_pressure",
         "lock_waits",
         "auto_explain_plans",
+        "duration_queries",
+        "top_duration_queries",
         "server_lifecycle",
         "replication_events",
         "query_resource_events",
@@ -1699,3 +1925,98 @@ def test_grouped_queries_deduplicate_native_ids_across_text_variants() -> None:
     assert row["query_id"] == "5582924868496553877"
     assert row["query_ref"] == row["query_id"]
     assert "query_sample" not in row
+
+
+def _merge_evidence(records):
+    from pg_diag.logscan.phase import _can_merge_client_records, _merge_records
+    from pg_diag.logscan.rle import merge_client_series
+    return list(merge_client_series(
+        records, gap_seconds=60, merge=_merge_records, can_merge=_can_merge_client_records,
+    ))
+
+
+def test_maintenance_keeps_slow_run_after_fast_run_and_real_duplicates():
+    records = [_record(i, "LOG", f'automatic vacuum of table "appdb.public.t": elapsed: {s}.00 s',
+                       query_id=None, backend_type="autovacuum worker")
+               for i, s in enumerate((1, 9, 9))]
+    merged = _merge_evidence(records)
+    vacuum = _by(_load("autovacuum_runs").collect(_context(_window(merged))))
+    assert [(r["elapsed_s"], r["repeat_count"]) for r in vacuum] == [(9.0, 2), (1.0, 1)]
+    maintenance = _by(_load("maintenance_events").collect(_context(_window(merged))))
+    assert len(maintenance) == 1
+    assert maintenance[0]["duration_s"] == 9.0
+    assert maintenance[0]["occurrences"] == 2
+
+
+def test_deadlock_details_and_incident_applications_survive_series_merge():
+    deadlocks = [_record(i, message="deadlock detected", sql_state="40P01",
+                         query="UPDATE t SET x=1", detail=f"Process {i+10} waits for process {i+20}")
+                 for i in (0, 1)]
+    result = _load("deadlock_events").collect(_context(_window(_merge_evidence(deadlocks))))
+    assert {r["detail"] for r in _by(result)} == {r.detail for r in deadlocks}
+    incidents = [_record(i, message="out of memory", sql_state="53200", application_name=app)
+                 for i, app in enumerate(("billing", "warehouse"))]
+    result = _load("system_incidents").collect(_context(_window(_merge_evidence(incidents))))
+    assert {r["application_name"] for r in _by(result)} == {"billing", "warehouse"}
+
+
+def test_resource_groups_keep_all_users_including_databaseless_events():
+    # Preserve the existing query-level group and metrics even with >30 users.
+    records = [_duration(i, i + 1, user=f"user{i:02d}") for i in range(35)]
+    records.append(replace(_duration(40, 40, user="exiting_user"), database_name=None))
+    records.append(replace(_duration(41, 41), user_name=None))
+    result = _load("query_resource_events").collect(_context(_window(records)))
+    row, = _by(result)
+    assert row["distinct_users"] == ["exiting_user"] + [f"user{i:02d}" for i in range(35)]
+    assert "user_name" not in row
+    assert row["occurrences"] == 37
+    assert row["max_duration_ms"] == 41
+    assert row["total_duration_ms"] == sum(range(1, 36)) + 40 + 41
+    assert row["database_partial"] is True
+
+
+def test_resource_unknown_users_stay_empty():
+    result = _load("query_resource_events").collect(_context(_window([
+        replace(_duration(1, 42), user_name=None),
+    ])))
+    assert _by(result)[0]["distinct_users"] == []
+
+
+def test_wal_pressure_is_assessed_before_checkpoint_row_limit():
+    records = [_record(0, "LOG", "checkpoint starting: wal", repeat=3)]
+    records += [_record(i+10, "LOG", "checkpoint starting: time") for i in range(200)]
+    result = _load("checkpoints").collect(_context(_window(records)))
+    assert len(_by(result)) == 200
+    assert all(r["reason"] == "time" for r in _by(result))
+    assert result.severity_level == "medium"
+    assert result.result["forced_checkpoint_count"] == 3
+    assert result.result["matched_event_count"] == 203
+    assert result.result["omitted_event_count"] == 3
+    assert "3 checkpoint(s)" in result.issues["summary"]["description"]
+    assert "3 events omitted" in result.issues["summary"]["description"]
+
+
+def test_archiver_totals_include_events_outside_row_limit():
+    records = [_record(i, "LOG", "archive command failed with exit code 1", repeat=2)
+               for i in range(101)]
+    result = _load("archiver_failures").collect(_context(_window(records)))
+    assert len(_by(result)) == 100
+    assert result.result["matched_event_count"] == 202
+    assert result.result["displayed_event_count"] == 200
+    assert result.result["omitted_event_count"] == 2
+    assert "202 failed" in result.issues["summary"]["description"]
+    assert "2 events omitted" in result.issues["summary"]["description"]
+
+
+def test_wraparound_stop_stage_survives_row_limit_and_metrics_stay_separate():
+    messages = ['database "appdb" is not accepting commands to avoid wraparound']
+    messages += [f'database "appdb" must be vacuumed within {1000-i} transactions'
+                 for i in range(100)]
+    records = [_record(i, "WARNING", msg) for i, msg in enumerate(messages)]
+    result = _load("wraparound_pressure").collect(_context(_window(_merge_evidence(records))))
+    assert len(_by(result)) == 100
+    assert {r["transactions_left"] for r in _by(result)} == set(range(901, 1001))
+    assert result.result["stop_stage_detected"] is True
+    assert result.result["matched_event_count"] == 101
+    assert result.result["omitted_event_count"] == 1
+    assert "refusing commands" in result.issues["summary"]["title"]

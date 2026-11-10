@@ -35,7 +35,7 @@ class _Aggregate:
     max_temp_bytes: int | None = None
     total_temp_bytes: int = 0
     database_name: str | None = None
-    user_name: str | None = None
+    users: set[str] = field(default_factory=set)
     application_name: str | None = None
     query_id: int | None = None
     message_sample: str | None = None
@@ -83,7 +83,6 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
                 first_time=record.log_time,
                 last_time=record.last_time,
                 database_name=record.database_name,
-                user_name=record.user_name,
                 application_name=record.application_name,
                 query_id=record.query_id or None,
                 message_sample=record.message[:500],
@@ -93,8 +92,8 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
         remember_query(aggregate.queries, query, record.query_id)
         if record.database_name is None:
             aggregate.database_partial = True
-        if aggregate.user_name is None:
-            aggregate.user_name = record.user_name
+        if record.user_name:
+            aggregate.users.add(record.user_name)
         count = max(record.repeat_count, 1)
         raw_event_count += count
         aggregate.first_time = min(aggregate.first_time, record.log_time)
@@ -136,7 +135,7 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
             "max_temp_bytes": row.max_temp_bytes,
             "total_temp_bytes": row.total_temp_bytes if row.max_temp_bytes is not None else None,
             "database_name": row.database_name,
-            "user_name": row.user_name,
+            "distinct_users": sorted(row.users),
             "application_name": row.application_name,
             **group_query_columns({"queries": row.queries}),
             "message_sample": row.message_sample,
@@ -239,8 +238,7 @@ def _attach_databaseless_groups(aggregates: dict[tuple[Any, ...], _Aggregate]) -
             target.max_temp_bytes = max(target.max_temp_bytes or 0, source.max_temp_bytes)
         target.count_complete = target.count_complete and source.count_complete
         target.database_partial = True
-        if target.user_name is None:
-            target.user_name = source.user_name
+        target.users.update(source.users)
 
 
 def _digest(value: str) -> str:

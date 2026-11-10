@@ -10,7 +10,7 @@ from json.decoder import scanstring
 from typing import Any
 from xml.etree import ElementTree
 
-from .model import AutoExplainPlan, LINE_CAP
+from .model import AutoExplainPlan, QUERY_TEXT_CAP
 from .sanitize import sanitize_text
 
 QUERY_SAMPLE_CHARS = 300
@@ -57,8 +57,8 @@ def parse_auto_explain(message: str, *, complete: bool) -> AutoExplainPlan | Non
         parsed=parsed,
         complete=complete,
         query_sample=_query_sample(query_text),
-        query_text=safe_query[:LINE_CAP] if safe_query else None,
-        query_truncated=bool(safe_query and len(safe_query) > LINE_CAP),
+        query_text=safe_query[:QUERY_TEXT_CAP] if safe_query else None,
+        query_truncated=bool(safe_query and len(safe_query) > QUERY_TEXT_CAP),
         viewer_plan=_viewer_plan(message, plan_text, plan_format, duration_ms),
     )
 

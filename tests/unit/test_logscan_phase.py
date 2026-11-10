@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from pg_diag.artifact_schema import _validate_json_data
-from pg_diag.logscan.model import LINE_CAP
+from pg_diag.logscan.model import LINE_CAP, QUERY_TEXT_CAP
 from pg_diag.logscan.phase import collect_report_server_log
 
 
@@ -108,7 +108,7 @@ def test_log_query_catalog_is_bounded_and_preserves_zero_id_variants(tmp_path) -
     assert len(catalog) == 3
     assert all(len(key) == 20 and all(char in "0123456789abcdef" for char in key)
                for key in catalog)
-    assert set(catalog.values()) == {q[:LINE_CAP] for q in queries}
+    assert set(catalog.values()) == {q[:QUERY_TEXT_CAP] for q in queries}
     assert "0" not in catalog
     assert len(run.server_log.query_text_metadata) == 1
     assert sum(record.query_truncated for record in window.records) == 1
@@ -131,7 +131,7 @@ def test_log_catalog_native_id_keeps_first_sample_and_its_truncation(tmp_path, f
         "modification": now.replace(tzinfo=timezone.utc),
     }], []))
     asyncio.run(collect_report_server_log(run, depth_minutes=10))
-    assert run.server_log.query_texts == {"5582924868496553877": queries[0][:LINE_CAP]}
+    assert run.server_log.query_texts == {"5582924868496553877": queries[0][:QUERY_TEXT_CAP]}
     metadata = run.server_log.query_text_metadata["5582924868496553877"]
     assert metadata["representative_sample"] is True
     assert metadata.get("truncated", False) is first_truncated
@@ -150,6 +150,16 @@ def test_log_catalog_native_id_keeps_first_sample_and_its_truncation(tmp_path, f
     ("query_resource_events", "duration: 42.0 ms  parse <unnamed>: SELECT 1", "00000"),
     ("query_resource_events", "duration: 42.0 ms  bind S_65: UPDATE t SET x = 1", "00000"),
     ("query_resource_events", "duration: 42.0 ms", "00000"),
+    ("duration_queries", "duration: 42.0 ms  statement: SELECT 1", "00000"),
+    ("duration_queries", "duration: 42.0 ms  execute S_1: SELECT 1", "00000"),
+    ("duration_queries", "duration: 42.0 ms  parse <unnamed>: SELECT 1", "00000"),
+    ("duration_queries", "duration: 42.0 ms  bind S_1: SELECT 1", "00000"),
+    ("duration_queries", "duration: 42.0 ms", "00000"),
+    ("top_duration_queries", "duration: 42.0 ms  statement: SELECT 1", "00000"),
+    ("top_duration_queries", "duration: 42.0 ms  execute S_1: SELECT 1", "00000"),
+    ("top_duration_queries", "duration: 42.0 ms  parse <unnamed>: SELECT 1", "00000"),
+    ("top_duration_queries", "duration: 42.0 ms  bind S_1: SELECT 1", "00000"),
+    ("top_duration_queries", "duration: 42.0 ms", "00000"),
     ("server_lifecycle", 'background worker "parallel worker" (PID 42) exited with exit code 1', "00000"),
     ("lock_waits", "process 42 detected deadlock while waiting for ShareLock on transaction 99 after 1000.032 ms", "00000"),
 ])
@@ -905,3 +915,36 @@ def test_phase_directory_fall_back_transition_keeps_both_records(tmp_path, layou
     source = run.artifact["runtime"]["log_collection"]["source"]
     assert source["window_scan_to"] == "2026-10-25 03:05:00.000"
     assert source["window_scan_from"] <= "2026-10-25 01:55:00"
+
+
+@pytest.mark.parametrize("column,first,second", [
+    (3, "101", "102"),
+    (5, "session_a", "session_b"),
+    (7, "SELECT", "VACUUM"),
+    (10, "100", "101"),
+    (13, "checkpoint complete: wrote 10 buffers", "checkpoint complete: wrote 90 buffers"),
+    (13, "x" * 2100 + " 10", "x" * 2100 + " 90"),
+    (14, "Process 10 waits for process 11", "Process 20 waits for process 21"),
+    (18, "table t1", "table t2"),
+    (19, "SELECT " + "x" * 3100 + "1", "SELECT " + "x" * 3100 + "2"),
+    (22, "billing", "warehouse"),
+    (23, "client backend", "autovacuum worker"),
+])
+def test_phase_preserves_distinct_event_evidence(tmp_path, column, first, second):
+    now = datetime(2026, 8, 31, 10, 30)
+    output = io.StringIO()
+    for index, value in enumerate((first, second)):
+        row = next(csv.reader(io.StringIO(_record(
+            now - timedelta(seconds=3-index), "ERROR", "repeated event",
+        ))))
+        row[column] = value
+        csv.writer(output, lineterminator="\n").writerow(row)
+    path = tmp_path / "a.csv"
+    path.write_text(output.getvalue())
+    run = _run(FakeConn(_facts(tmp_path, now), [{
+        "name": path.name, "size": path.stat().st_size,
+        "modification": now.replace(tzinfo=timezone.utc),
+    }], []))
+    window = asyncio.run(collect_report_server_log(run, depth_minutes=10))
+    assert len(window.records) == 2
+    assert [r.repeat_count for r in window.records] == [1, 1]

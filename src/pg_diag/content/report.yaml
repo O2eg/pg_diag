@@ -1402,9 +1402,21 @@ sections:
       auto_explain_plans:
         python: server_log.auto_explain_plans
         tags: [Logs, SQL]
-        state: collapsed
+        state: expanded
         render:
           empty_message: No query plans logged by auto_explain in the collected log window; check auto_explain preload, sample rate, and duration threshold.
+      duration_queries:
+        python: server_log.duration_queries
+        tags: [Logs, SQL]
+        state: expanded
+        render:
+          empty_message: No ordinary duration records in the collected log window; check log_min_duration_statement, log_min_duration_sample and log_duration.
+      top_duration_queries:
+        python: server_log.top_duration_queries
+        tags: [Logs, SQL]
+        state: collapsed
+        render:
+          empty_message: No ordinary duration records in the collected log window; check log_min_duration_statement, log_min_duration_sample and log_duration.
       log_files_overview:
         python: server_log.log_files_overview
         tags: [Logs, Storage, Configuration]

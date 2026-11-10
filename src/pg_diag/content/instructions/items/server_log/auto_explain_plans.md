@@ -3,6 +3,8 @@
 This instruction belongs to report item `server_log.auto_explain_plans`. The item is backed by `server_log.auto_explain_plans` (trusted Python source) and consumes the csvlog window collected with `--log-depth-time-min`.
 
 ## What this item shows
+- Ordinary statement/execute and parse/bind durations without plans are shown
+  separately in [server_log.duration_queries](#item-server_log.duration_queries).
 - A stacked-column time series selects the 2000 slowest auto_explain executions across the entire collected window, then displays at most the 15 slowest retained executions per clock-aligned bucket. `settings.bucket_seconds` sets the bucket width: 60 (default) for a minute or 300 for five minutes. The per-bucket cap does not refill the global selection with faster executions.
 - A bounded Python dictionary and min-heap evict the lowest-duration execution when a slower one arrives. Equal durations keep earlier input events. Repeated SQL retains separate executions and plans; the shared SQL dictionary is not pruned.
 - The summary separates global eviction (`evicted_plan_count`) from the additional bucket cap (`bucket_omitted_plan_count`). Their sum is `omitted_plan_count`. `global_retained_plan_count` counts executions after the global limit; `displayed_plan_count` counts those remaining after both limits. `minimum_retained_duration_ms` records the global selection threshold.

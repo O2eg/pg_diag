@@ -16,6 +16,7 @@ CHUNK_BYTES = 1_048_576
 RAW_RECORD_CAP = 8_192
 AUTO_EXPLAIN_RAW_RECORD_CAP = 512 * 1024
 LINE_CAP = 2_000
+QUERY_TEXT_CAP = 3_000
 # Full-detail plans from metadata/analytical workloads can exceed 64 KiB each
 # and tens of MiB over a diagnostic window. Keep bounded collection without
 # exhausting the transport budget after only a few minutes of such activity.
@@ -212,7 +213,7 @@ class AutoExplainPlan:
     complete: bool
     query_sample: str | None
     viewer_plan: str | None = None
-    query_text: str | None = None  # sanitized SQL, bounded by LINE_CAP
+    query_text: str | None = None  # sanitized SQL, bounded by QUERY_TEXT_CAP
     query_truncated: bool = False
 
 

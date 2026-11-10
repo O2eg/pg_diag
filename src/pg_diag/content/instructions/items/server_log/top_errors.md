@@ -8,7 +8,7 @@ This instruction belongs to report item `server_log.top_errors`. The item is bac
 - Missing names produce empty arrays. When names are omitted, the summary reports truncation; `omitted_user_name_count` and `omitted_database_name_count` count omitted names across displayed groups in the result metadata.
 - Count completeness is result metadata, not a table column. `count_complete = false` means counts are lower bounds because collection was incomplete.
 
-- `Query id` links open the retained SQL from the report-wide catalog. A fingerprint may list multiple queries; unavailable/zero PostgreSQL IDs use the first 20 hex characters of SHA256, displayed without a prefix. Each ID occurs once per group and opens the first saved SQL sample. Text is capped at 2000 characters, with a truncation note.
+- `Query id` links open the retained SQL from the report-wide catalog. A fingerprint may list multiple queries; unavailable/zero PostgreSQL IDs use the first 20 hex characters of SHA256, displayed without a prefix. Each ID occurs once per group and opens the first saved SQL sample. Text is capped at 3000 characters, with a truncation note and trailing `...` in the SQL viewer.
 
 ## What to watch
 - A fingerprint with high `occurrences` and a wide `first_seen .. last_seen` span: a chronic error nobody fixes.

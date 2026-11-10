@@ -404,3 +404,59 @@ def test_parse_output_producer_error_discards_file() -> None:
     assert result.series == []
     assert stats.files_read == 0
     assert stats.files_unreadable == 1
+
+
+@pytest.mark.parametrize("column,values", [
+    (5, ("session_a", "session_b")),
+    (7, ("SELECT", "VACUUM")),
+    (8, ("2026-08-31 09:00:00 UTC", "2026-08-31 09:01:00 UTC")),
+    (9, ("3/44", "3/45")),
+    (10, ("778", "779")),
+])
+def test_sources_preserve_session_command_and_transaction(tmp_path, column, values):
+    output = io.StringIO()
+    for index, value in enumerate(values):
+        row = next(csv.reader(io.StringIO(_record(BASE + timedelta(seconds=index), "ERROR", "boom"))))
+        row[column] = value
+        csv.writer(output, lineterminator="\n").writerow(row)
+    (tmp_path / "a.csv").write_text(output.getvalue())
+    request = _request(tmp_path, [_info(tmp_path, "a.csv")], BASE)
+    remote = _scan(request)
+    local = asyncio.run(LocalLogSource(str(tmp_path)).scan(request))
+    assert remote.series == local.series
+    assert [series.count for series in remote.series] == [1, 1]
+
+
+@pytest.mark.parametrize("suffix", [
+    "", " statement: SELECT 1", " execute S_1: SELECT 1",
+    " parse S_1: SELECT 1", " bind S_1: SELECT 1",
+])
+def test_duration_timestamps_survive_both_sources_and_reach_chart(tmp_path, suffix):
+    import runpy
+    from pg_diag.logscan.model import LogCoverage, LogWindow, ServerLogContext
+    from pg_diag.logscan.phase import _record_from_series
+
+    body = "".join(_record(BASE + timedelta(seconds=n), "LOG", "duration: 1000 ms" + suffix)
+                   for n in (59, 61))
+    (tmp_path / "a.csv").write_text(body)
+    request = _request(tmp_path, [_info(tmp_path, "a.csv")], BASE,
+                       recall_clauses=compile_clauses([["duration:"]]))
+    remote = _scan(request)
+    local = asyncio.run(LocalLogSource(str(tmp_path)).scan(request))
+    assert remote.series == local.series
+    assert [series.count for series in remote.series] == [1, 1]
+    records = tuple(_record_from_series(series, 160000, {}) for series in remote.series)
+    coverage = LogCoverage(10, None, None, 1, 1, 0, 0, len(body), 2, 2, 0, False, (), True, True)
+    context = SimpleNamespace(server_log=ServerLogContext(
+        LogWindow(records, coverage), {"status": "collected"},
+        inventory={"settings": {"log_utc_offset_seconds": 0}},
+    ))
+    module = runpy.run_path("src/pg_diag/content/python/server_log/duration_queries.py",
+                            run_name="duration_timestamp_check")
+    # runpy removes its temporary module; dataclass annotations are resolved during loading.
+    result = module["collect"](context).result
+    points = [p for s in result["series"] for p in s["points"]]
+    assert sorted(p["t"] for p in points) == [
+        "2026-08-31T10:00:00+00:00", "2026-08-31T10:01:00+00:00",
+    ]
+    assert all(p["tooltip"]["occurrences"] == "1" for p in points)

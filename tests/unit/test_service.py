@@ -105,6 +105,34 @@ def test_weighted_windows_unknown_and_three_valued_logic():
     assert history.evaluate({'all': [known, unknown]}, 10, 10, []) is None
 
 
+@pytest.mark.parametrize(('aggregate', 'old', 'latest'), [('max', 0, 100), ('min', 100, 0)])
+def test_window_extrema_include_the_current_measurement(aggregate, old, latest):
+    history = History()
+    for stamp, value in [(0, old), (5, old), (10, latest)]:
+        history.add(stamp, {'metric': value}, 30)
+    assert history.aggregate('metric', aggregate, 10, 10, 15) == latest
+    # Mean remains time-weighted; a sample at the right boundary has zero duration.
+    assert history.aggregate('metric', 'mean', 10, 10, 15) == old
+    history.add(15, {'metric': None}, 30)
+    assert history.aggregate('metric', aggregate, 10, 15, 15) is None
+
+
+def test_unreadable_config_encoding_preserves_last_good(service_files):
+    state = State(service_files.data_dir)
+    store = ConfigStore(service_files, state)
+    original = service_files.automation_file.read_bytes()
+    initial = store.load()
+    revision = store.revision
+    service_files.automation_file.write_bytes(original + b'\n# invalid UTF-8: \xff\n')
+    assert store.load() == initial
+    assert store.error and store.revision == revision
+    # A new daemon also recovers the persisted configuration.
+    restarted = ConfigStore(service_files, state)
+    assert restarted.load() == initial and restarted.error
+    service_files.automation_file.write_bytes(original)
+    assert store.load() == initial and store.error is None
+
+
 def test_busy_episode_not_replayed_and_restart_preserves_latch(service_files):
     cfg = read_yaml(service_files.automation_file.read_text())
     rule = cfg['rules'][1]

@@ -349,6 +349,7 @@ def test_self_contained_echarts_report_in_browser(tmp_path: Path) -> None:
         state = page.evaluate(
             """() => {
               const entry = echartsCharts[0];
+              zoomEChart(entry, 0.8);
               enableEChartsPan(entry);
               return {
                 ready: document.querySelectorAll("[data-chart-ready=true]").length,
@@ -1184,7 +1185,7 @@ def test_log_tables_open_shared_query_texts_after_filtering_and_sorting(tmp_path
         page.wait_for_timeout(200)
         assert "first_variant" in page.locator(".hover-preview").inner_text()
         table.locator(".query-id-button").nth(1).click()
-        assert page.locator("#sourceCode").inner_text() == second
+        assert page.locator("#sourceCode").inner_text() == second + "..."
         assert "truncated to 2000 characters" in page.locator("#sourceModalTitle").inner_text()
         page.locator("#closeSource").click()
         table.locator('input[type="search"]').fill("second_variant")
@@ -1192,7 +1193,7 @@ def test_log_tables_open_shared_query_texts_after_filtering_and_sorting(tmp_path
         table.locator("th").nth(1).click()
         button = table.get_by_role("button", name="-7074349522848144440", exact=True)
         button.click()
-        assert page.locator("#sourceCode").inner_text() == second
+        assert page.locator("#sourceCode").inner_text() == second + "..."
         assert errors == []
         browser.close()
 
@@ -1221,6 +1222,60 @@ def test_log_event_chart_opens_query_from_global_catalog(tmp_path: Path) -> None
         }''')
         assert page.locator("#sourceCode").inner_text() == "SELECT chart_query"
         assert page.locator("#sourceModal").is_visible()
+        browser.close()
+
+
+def test_duration_chart_separates_stacks_shows_stage_and_opens_sql(tmp_path: Path) -> None:
+    sync_api = pytest.importorskip("playwright.sync_api")
+    artifact = _artifact()
+    result = artifact["items"]["charts.line"]["result"]
+    result["chart"].update(
+        kind="stacked_column", tooltip_kind="query_event", unit="milliseconds",
+        series_order="configured", show_legend=False,
+        caption="Statement / execute; Parse; Bind — separate columns",
+    )
+    artifact["query_texts"]["duration:test"] = "SELECT NOT pg_is_in_recovery()"
+    result["series"] = [
+        {"name": stage + " · Rank 1", "stack_group": group, "unit": "milliseconds",
+         "points": [{"t": "2026-10-29T10:00:00+03:00", "value": 600, "tooltip": {
+             "event_source": "duration", "stage": stage, "duration_ms": 600,
+             "log_time": "2026-10-29T10:00:28.289+03:00", "query_ref": "duration:test",
+             "occurrences": "2", "database_name": "postgres", "application_name": "psql<safe>",
+         }}]}
+        for stage, group in [("statement", "execution"), ("parse", "parse"), ("bind", "bind")]
+    ]
+    path = tmp_path / "duration.html"
+    path.write_text(render_html(artifact, validate=False))
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1400, "height": 1000})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(path.as_uri(), wait_until="load")
+        page.wait_for_function("document.querySelectorAll('[data-chart-ready=true]').length === 3")
+        assert "separate columns" in page.locator(".chart-caption").inner_text()
+        state = page.evaluate('''() => {
+            const entry = echartsCharts[0];
+            const options = entry.chart.getOption();
+            entry.chart.dispatchAction({type: "showTip", seriesIndex: 1, dataIndex: 0});
+            return {stacks: options.series.map(s => s.stack),
+                scale: chartAxisScale(entry.series, "milliseconds", "milliseconds", true)};
+        }''')
+        assert state == {"stacks": ["execution", "parse", "bind"], "scale": {"factor": 1, "label": "ms"}}
+        tooltip = page.locator(".pg-diag-echarts-tooltip").first
+        text = tooltip.inner_text()
+        for expected in ("Logged duration", "Stage", "parse", "Occurrences in bucket", "600 ms",
+                         "postgres", "psql<safe>", "SELECT NOT pg_is_in_recovery()", "Click to show SQL"):
+            assert expected in text
+        assert "auto_explain" not in text and "Click to show explain" not in text
+        assert tooltip.locator("safe").count() == 0
+        page.evaluate('''() => {
+            const entry = echartsCharts[0];
+            entry.chart.trigger("click", {data: entry.chart.getOption().series[1].data[0]});
+        }''')
+        assert page.locator("#sourceModal").is_visible()
+        assert page.locator("#sourceCode").inner_text() == "SELECT NOT pg_is_in_recovery()"
+        assert errors == []
         browser.close()
 
 
@@ -1481,6 +1536,7 @@ def test_log_column_order_preserves_query_links_sorting_and_exports(tmp_path: Pa
         "server_log.error_chronology": ["first_time", "severity", "query_id"],
         "server_log.top_errors": ["occurrences", "sql_state", "query_id"],
         "server_log.query_resource_events": ["event_type", "total_temp_bytes", "max_duration_ms", "query_id"],
+        "server_log.top_duration_queries": ["max_duration_ms", "occurrences", "query_id"],
         "server_log.lock_waits": ["first_time", "wait_ms", "query_id"],
     }
     names = ["message", "occurrences", "first_time", "severity", "sql_state", "database_name",
@@ -1498,6 +1554,11 @@ def test_log_column_order_preserves_query_links_sorting_and_exports(tmp_path: Pa
             "query_links": {"query_id": ["11", "22"]},
         }
         artifact["items"][key] = item
+    resource = artifact["items"]["server_log.query_resource_events"]["result"]
+    users = [f"user{i:02d}" for i in range(35)]
+    resource["columns"].append({"name": "distinct_users", "pg_type": "json"})
+    resource["rows"][0].append(users)
+    resource["rows"][1].append(["another_user"])
     artifact["sections"][0]["items"] = list(artifact["items"])
     original = deepcopy(artifact["items"])
     path = tmp_path / "log-column-order.html"
@@ -1525,6 +1586,13 @@ def test_log_column_order_preserves_query_links_sorting_and_exports(tmp_path: Pa
             assert exported["header"][:len(leading)] == leading
             assert exported["rows"][0][exported["header"].index("query_id")] == "11"
             assert exported["rows"][0][exported["header"].index("message")] == "first"
+            if key == "server_log.query_resource_events":
+                assert json.loads(exported["rows"][0][exported["header"].index("distinct_users")]) == users
+                item.get_by_role("button", name="Show more", exact=True).click()
+                assert "user34" in item.locator(".json-cell.expanded").inner_text()
+                item.locator('input[type="search"]').fill("user34")
+                assert item.locator("tbody tr").count() == 1
+                assert item.locator(".query-id-button").inner_text() == "11"
         assert page.locator('details.item[data-item-id="sql_workload.control"] th').all_text_contents() == names
         assert page.evaluate('Object.fromEntries(Object.entries(artifact.items).map(([k,v]) => [k,v.result]))') == {
             key: item["result"] for key, item in original.items()
@@ -1541,5 +1609,150 @@ def test_log_column_order_preserves_query_links_sorting_and_exports(tmp_path: Pa
                   && ordered.every(c => columns[c.sourceIndex] === c);
             });
         })''')
+        assert errors == []
+        browser.close()
+
+
+@pytest.mark.parametrize("kind", ["line", "stacked_column"])
+def test_chart_navigation_modes_preserve_range_and_share_history(tmp_path: Path, kind: str) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    sync_api = pytest.importorskip("playwright.sync_api")
+    artifact = _artifact()
+    result = artifact["items"]["charts.line"]["result"]
+    result["chart"].update(kind=kind, tooltip_kind="query_event")
+    start = datetime(2026, 10, 28, 12, tzinfo=timezone.utc)
+    result["series"][0]["points"] = [
+        {"t": (start + timedelta(minutes=i)).isoformat(), "value": 100 + i % 10,
+         "tooltip": {"query_ref": "navigation_sql"}} for i in range(121)
+    ]
+    artifact["query_texts"]["navigation_sql"] = "SELECT navigation_sql"
+    path = tmp_path / "chart-navigation.html"
+    path.write_text(render_html(artifact, validate=False))
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1440, "height": 1000})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(path.as_uri(), wait_until="load")
+        page.wait_for_function("echartsCharts.length === 3")
+        page.evaluate("window.navigationEntry = echartsCharts[0]")
+        chart = page.locator('[data-item-id="charts.line"] .echarts-chart')
+        chart.scroll_into_view_if_needed()
+
+        def state():
+            value = page.evaluate('''() => {
+                const e = navigationEntry, z = e.chart.getOption().dataZoom[0];
+                return {range: e.zoomRange, actual: {start: z.start, end: z.end},
+                        pan: e.panEnabled, select: e.selectZoomEnabled,
+                        history: e.zoomHistory.length};
+            }''')
+            assert value["actual"] == pytest.approx(value["range"])
+            assert not (value["pan"] and value["select"])
+            return value
+
+        def button(title):
+            # Click the rendered SVG icon, not its callback, so hit testing and
+            # pointer handlers take part in every mode transition.
+            chart.scroll_into_view_if_needed()
+            location = page.evaluate('''prefix => {
+                const e = navigationEntry;
+                const icon = e.chart.getZr().storage.getDisplayList().find(
+                    el => String(el.__title || "").startsWith(prefix));
+                const r = icon.getBoundingRect();
+                const point = icon.transformCoordToGlobal(r.x + r.width / 2, r.y + r.height / 2);
+                const box = e.container.getBoundingClientRect();
+                return {x: box.x + point[0], y: box.y + point[1]};
+            }''', title)
+            page.mouse.click(location["x"], location["y"])
+
+        def drag(left, right, finish=True):
+            chart.scroll_into_view_if_needed()
+            location = page.evaluate('''() => {
+                const e = navigationEntry, box = e.container.getBoundingClientRect();
+                const grid = e.chart.getModel().getComponent("grid", 0).coordinateSystem.getRect();
+                return {x: box.x + grid.x, y: box.y + grid.y + grid.height * 0.45, width: grid.width};
+            }''')
+            page.mouse.move(location["x"] + location["width"] * left, location["y"])
+            page.mouse.down()
+            page.mouse.move(location["x"] + location["width"] * right, location["y"], steps=12)
+            if finish:
+                page.mouse.up()
+
+        full = {"start": 0, "end": 100}
+        button("Pan")
+        assert state()["range"] == full  # switching tools must never auto-zoom
+        assert state()["history"] == 0
+        button("Select zoom")
+        assert state()["select"] and not state()["pan"]
+        drag(0.3, 0.7)
+        selected = state()["range"]
+        assert selected == pytest.approx({"start": 30, "end": 70}, abs=0.3)
+        assert state()["history"] == 1
+        assert page.locator(".chart-zoom-selection").count() == 0
+        assert page.locator("#sourceModal").is_hidden()
+
+        button("Pan")
+        assert state()["range"] == selected
+        assert state()["pan"] and not state()["select"]
+        # A large tooltip can cover the next drag's starting point. It must
+        # remain transparent to pointer events while navigation is enabled.
+        page.evaluate('''() => {
+            const e = navigationEntry;
+            const g = e.chart.getModel().getComponent("grid", 0).coordinateSystem.getRect();
+            e.chart.setOption({tooltip: {
+                position: [g.x + g.width * 0.6 - 15, g.y + g.height * 0.45 - 15],
+                hideDelay: 10000,
+            }});
+            e.chart.dispatchAction({type: "showTip", seriesIndex: 0, dataIndex: 60});
+        }''')
+        tooltip = chart.locator(".pg-diag-echarts-tooltip")
+        assert tooltip.is_visible()
+        assert tooltip.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
+        drag(0.6, 0.4)
+        page.evaluate('''() => {
+            navigationEntry.chart.dispatchAction({type: "hideTip"});
+            navigationEntry.chart.setOption({tooltip: {position: null, hideDelay: 120}});
+        }''')
+        panned = state()["range"]
+        assert panned["start"] > selected["start"] + 7
+        assert panned["end"] - panned["start"] == pytest.approx(selected["end"] - selected["start"])
+        assert state()["history"] == 2  # one history entry for the entire drag
+        assert page.locator("#sourceModal").is_hidden()
+        button("Pan")
+        button("Pan")
+        assert state()["range"] == panned
+        assert state()["history"] == 2
+        button("Zoom in")
+        zoomed = state()["range"]
+        button("Zoom out")
+        assert state()["range"] == pytest.approx(panned)
+        for expected in (zoomed, panned, selected, full):
+            button("Undo zoom")
+            assert state()["range"] == pytest.approx(expected)
+        assert state()["history"] == 0
+        button("Undo zoom")
+        assert state()["range"] == full
+
+        button("Select zoom")
+        drag(0.2, 0.5)
+        selected = state()["range"]
+        page.locator("#themeToggle").check()
+        assert state()["range"] == selected
+        assert state()["select"]
+        # An interrupted selection must not apply a range or leave a cover.
+        drag(0.3, 0.6, finish=False)
+        assert page.locator(".chart-zoom-selection").count() == 1
+        page.keyboard.press("Escape")
+        page.mouse.up()
+        assert state()["range"] == selected
+        assert page.locator(".chart-zoom-selection").count() == 0
+        button("Reset zoom")
+        assert state() == {"range": full, "actual": full, "pan": False, "select": False, "history": 0}
+        assert not chart.evaluate("el => el.classList.contains('chart-navigation-enabled')")
+        button("Zoom in")
+        assert state()["range"] == {"start": 25, "end": 75}
+        button("Undo zoom")
+        assert state()["range"] == full
         assert errors == []
         browser.close()

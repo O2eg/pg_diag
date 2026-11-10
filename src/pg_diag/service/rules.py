@@ -53,7 +53,8 @@ class History:
             return None
         if aggregate == 'mean':
             return sum(value * duration for value, duration in segments) / window
-        return (min if aggregate == 'min' else max)(value for value, _ in segments)
+        # The current sample has zero elapsed weight, but still contributes to extrema.
+        return (min if aggregate == 'min' else max)([value for value, _ in segments] + [points[-1][1]])
 
     def evaluate(self, expr, now, max_gap, evidence, since=None):
         if 'all' in expr or 'any' in expr:

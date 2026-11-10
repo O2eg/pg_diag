@@ -211,6 +211,11 @@ def test_real_metrics_wait_age_and_visibility(local_postgres):
             sample = await metrics.sample(set(METRICS), 2)
             assert sample['pg.lock_wait_max_seconds'] >= .2
             assert metrics.status['lock_age_source'] == ['observed']
+            # Removing the lock-age rule must break its fallback observation even
+            # if other PostgreSQL metrics keep the observer connection alive.
+            await metrics.sample({'pg.active_sessions'}, 2)
+            sample = await metrics.sample(set(METRICS), 2)
+            assert sample['pg.lock_wait_max_seconds'] < .1
             await holder.execute('SELECT pg_advisory_unlock_all()')
             await blocked
             await waiter.execute('SELECT pg_advisory_unlock_all()')
@@ -235,6 +240,31 @@ def test_real_metrics_wait_age_and_visibility(local_postgres):
                 await blocked
             await waiter.close()
             await metrics.close()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('privilege_change', ['noinherit', 'revoke'])
+def test_observer_requires_effective_privileges_on_every_sample(local_postgres, privilege_change):
+    import asyncpg
+
+    async def run():
+        admin = await asyncpg.connect(**local_postgres.database)
+        metrics = Metrics(replace(local_postgres, database={**local_postgres.database, 'user': 'diag_observer'}))
+        try:
+            await admin.execute('CREATE ROLE diag_observer LOGIN ' +
+                                ('NOINHERIT' if privilege_change == 'noinherit' else 'INHERIT'))
+            await admin.execute('GRANT pg_read_all_stats TO diag_observer')
+            wanted = {'pg.active_sessions', 'pg.lock_wait_max_seconds'}
+            if privilege_change == 'revoke':
+                sample = await metrics.sample(wanted, 2)
+                assert all(value is not None for value in sample.values())
+                await admin.execute('REVOKE pg_read_all_stats FROM diag_observer')
+            sample = await metrics.sample(wanted, 2)
+            assert all(value is None for value in sample.values()), sample
+            assert 'PermissionError' in metrics.status['errors']['database']
+        finally:
+            await metrics.close()
+            await admin.close()
     asyncio.run(run())
 
 

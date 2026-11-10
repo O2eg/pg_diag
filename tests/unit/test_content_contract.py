@@ -633,7 +633,7 @@ def test_content_contract_has_no_legacy_report_state(content_path: Path) -> None
     assert content.report["defaults"]["section"]["state"] == "expanded"
 
 
-def test_each_report_section_expands_three_to_five_items(content_path: Path) -> None:
+def test_report_sections_bound_initially_expanded_items(content_path: Path) -> None:
     content = load_content(content_path)
     default_state = content.report["defaults"]["item"]["state"]
 
@@ -643,7 +643,9 @@ def test_each_report_section_expands_three_to_five_items(content_path: Path) -> 
             for item_key, item in section["items"].items()
             if item.get("state", default_state) == "expanded"
         ]
-        assert 3 <= len(expanded) <= 5, (section_id, expanded)
+        # Server logs additionally open both query-duration charts by default.
+        maximum = 7 if section_id == "server_log" else 5
+        assert 3 <= len(expanded) <= maximum, (section_id, expanded)
 
 
 def test_field_reference_covers_every_unified_content_node(content_path: Path) -> None:

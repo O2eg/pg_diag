@@ -89,7 +89,7 @@ def load_settings(path) -> Settings:
     path = Path(path).resolve()
     try:
         cfg = read_yaml(path.read_text())
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         raise ServiceError('invalid_config', f'Cannot read {path}: {exc}') from exc
     fields(cfg, {'schema_version', 'data_dir', 'automation_file', 'pg_diag', 'web',
                  'database', 'log_sources'}, {'schema_version', 'data_dir', 'automation_file', 'pg_diag'})
@@ -287,7 +287,7 @@ class ConfigStore:
     def disk_text(self):
         try:
             return self.settings.automation_file.read_text()
-        except OSError as exc:
+        except (OSError, UnicodeError) as exc:
             raise ServiceError('invalid_config', f'Cannot read automation.yaml: {exc}') from exc
 
     def load(self):

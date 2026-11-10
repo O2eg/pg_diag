@@ -281,13 +281,22 @@ __PG_DIAG_GRAPH_RENDER_JS__
     const visibleItems = Object.values(items).filter(isVisibleItem);
     const app = document.getElementById("app");
     const tableViews = [];
+    const itemIssuesResizeObserver = typeof window.ResizeObserver === "function"
+      ? new window.ResizeObserver((entries) => {
+        for (const {target} of entries) {
+          if (target.clientHeight && !target.parentElement.classList.contains("expanded")) {
+            target.nextElementSibling.hidden = target.scrollHeight <= target.clientHeight + 1;
+          }
+        }
+      })
+      : null;
     const pendingCharts = [];
     const echartsCharts = [];
     const echartsChartByContainer = new WeakMap();
     const echartsResizeObserver = typeof window.ResizeObserver === "function"
       ? new window.ResizeObserver(handleObservedEChartsResize)
       : null;
-    let activeEChartsPanEntry = null;
+    let activeEChartsDragEntry = null;
     const CHART_MIN_HEIGHT_PX = 470;
     const CHART_PLOT_MIN_HEIGHT_PX = 300;
     const CHART_LEGEND_ROW_HEIGHT_PX = 24;
@@ -337,7 +346,8 @@ __PG_DIAG_GRAPH_RENDER_JS__
       "server_log.top_warnings": ["occurrences", "sql_state", "query_id", "message_sample", "distinct_databases", "distinct_users", "first_seen", "last_seen"],
       "server_log.deadlock_events": ["log_time", "database_name", "query_id", "repeat_count", "user_name", "process_id", "message", "detail"],
       "server_log.lock_waits": ["first_time", "wait_ms", "query_id", "event", "waiting_pid", "holder_pids", "repeat_count", "database_name", "user_name", "lock_type", "target_kind", "relation_oid", "database_oid", "queue_depth", "last_time"],
-      "server_log.query_resource_events": ["event_type", "total_temp_bytes", "max_duration_ms", "query_id", "total_duration_ms", "max_temp_bytes", "occurrences", "database_name", "user_name", "application_name", "first_time", "last_time", "message_sample", "database_partial", "collector_generated"],
+      "server_log.query_resource_events": ["event_type", "total_temp_bytes", "max_duration_ms", "query_id", "total_duration_ms", "max_temp_bytes", "occurrences", "database_name", "distinct_users", "user_name", "application_name", "first_time", "last_time", "message_sample", "database_partial", "collector_generated"],
+      "server_log.top_duration_queries": ["max_duration_ms", "total_duration_ms", "query_id", "occurrences", "event_type", "database_name", "user_name", "application_name", "first_time", "last_time", "count_complete"],
       "server_log.authentication_failures": ["failures", "user_name", "connection_from", "database_name", "query_id", "sql_state", "message_sample", "first_seen", "last_seen"],
       "server_log.autovacuum_runs": ["log_time", "kind", "elapsed_s", "query_id", "relation", "database_name", "aggressive", "repeat_count", "detail"],
       "server_log.maintenance_events": ["log_time", "kind", "duration_s", "query_id", "relation", "impact_score", "inclusion_reason", "occurrences", "database_name", "severity", "sql_state", "aggressive", "pages_removed", "relation_pages_after", "scanned_pages", "processed_pages", "processed_bytes", "buffer_bytes", "wal_bytes", "tuples_removed", "dead_not_removable", "application_name", "message"],
@@ -355,6 +365,7 @@ __PG_DIAG_GRAPH_RENDER_JS__
     const REPORT_MODAL_IDS = ["sourceModal", "metaModal", "instructionModal", "planViewerModal", "configuratorModal"];
     let currentSourceText = "";
     let originalSourceText = "";
+    let currentSourceTruncated = false;
     let currentSourceLanguage = "";
     let sqlFormatEnabled = readSqlFormatPreference();
     let currentMetaItem = null;
@@ -1472,25 +1483,29 @@ __PG_DIAG_GRAPH_RENDER_JS__
       }
       const severity = issueSeverityLevel((summary || {}).severity || maxIssueSeverity(issueItems));
       const panel = document.createElement("div");
-      panel.className = "item-issues" + (severity ? " severity-" + severity : "");
+      panel.className = "item-issues collapsible" + (severity ? " severity-" + severity : "");
+      const content = document.createElement("div");
+      content.className = "item-issues-content";
+      content.id = "item-issues-" + item.item_id;
+      panel.appendChild(content);
 
       if (summary && (summary.title || summary.status || summary.severity)) {
         const title = document.createElement("p");
         title.className = "item-issue-title";
         setHighlightableText(title, summary.title || severityLabel(severity) || "Issue");
-        panel.appendChild(title);
+        content.appendChild(title);
       }
       if (summary && summary.description) {
         const description = document.createElement("p");
         description.className = "item-issue-text";
         setHighlightableText(description, summary.description);
-        panel.appendChild(description);
+        content.appendChild(description);
       }
       if (summary && summary.recommendation) {
         const recommendation = document.createElement("p");
         recommendation.className = "item-issue-recommendation";
         setHighlightableText(recommendation, "Recommendation: " + summary.recommendation);
-        panel.appendChild(recommendation);
+        content.appendChild(recommendation);
       }
       if (issueItems.length) {
         const list = document.createElement("ul");
@@ -1505,9 +1520,58 @@ __PG_DIAG_GRAPH_RENDER_JS__
           setHighlightableText(entry, text);
           list.appendChild(entry);
         }
-        panel.appendChild(list);
+        content.appendChild(list);
       }
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "item-issues-toggle expand";
+      toggle.setAttribute("aria-controls", content.id);
+      const updateToggle = (expanded) => {
+        toggle.classList.toggle("expand", !expanded);
+        toggle.classList.toggle("collapse", expanded);
+        toggle.setAttribute("aria-expanded", String(expanded));
+        toggle.title = expanded ? "Collapse summary" : "Expand summary";
+        toggle.setAttribute("aria-label", toggle.title);
+      };
+      updateToggle(false);
+      toggle.addEventListener("click", () => {
+        const expanded = toggle.getAttribute("aria-expanded") !== "true";
+        updateToggle(expanded);
+        setItemIssuesExpanded(panel, expanded);
+      });
+      panel.appendChild(toggle);
+      if (itemIssuesResizeObserver) itemIssuesResizeObserver.observe(content);
       return panel;
+    }
+
+    function setItemIssuesExpanded(panel, expanded) {
+      const content = panel.querySelector(".item-issues-content");
+      const startHeight = content.getBoundingClientRect().height;
+      if (panel.__issuesAnimation) panel.__issuesAnimation.cancel();
+      panel.__issuesAnimation = null;
+      panel.classList.remove("is-animating");
+      panel.classList.toggle("expanded", expanded);
+      const endHeight = content.getBoundingClientRect().height;
+      if (shouldReduceMotion() || !content.animate || Math.abs(endHeight - startHeight) < 1) {
+        requestPageScrollControlsUpdate();
+        return;
+      }
+
+      // Keep the full text while height changes; restore the two-line clamp
+      // only after closing so the content does not disappear mid-animation.
+      panel.classList.add("expanded", "is-animating");
+      const animation = content.animate(
+        [{height: startHeight + "px"}, {height: endHeight + "px"}],
+        {duration: DETAILS_ANIMATION_MS, easing: "ease", fill: "both"},
+      );
+      panel.__issuesAnimation = animation;
+      animation.onfinish = () => {
+        panel.classList.toggle("expanded", expanded);
+        panel.classList.remove("is-animating");
+        panel.__issuesAnimation = null;
+        animation.cancel();
+        requestPageScrollControlsUpdate();
+      };
     }
 
     function itemIssueSummary(item) {
@@ -1613,7 +1677,8 @@ __PG_DIAG_GRAPH_RENDER_JS__
       const modal = document.getElementById("sourceModal");
       const title = document.getElementById("sourceModalTitle");
       title.textContent = "Show query: " + (label || queryIdText) + queryTruncationNote(queryIdText);
-      setSourceDisplay(queryText, "sql");
+      const metadata = (artifact.query_text_metadata || {})[queryIdText] || {};
+      setSourceDisplay(queryText, "sql", metadata.truncated === true);
       showReportModal(modal, "closeSource");
     }
 
@@ -1625,9 +1690,10 @@ __PG_DIAG_GRAPH_RENDER_JS__
       }
     }
 
-    function setSourceDisplay(text, language) {
+    function setSourceDisplay(text, language, truncated = false) {
       originalSourceText = text;
       currentSourceLanguage = language;
+      currentSourceTruncated = truncated;
       renderSourceDisplay();
     }
 
@@ -1652,6 +1718,9 @@ __PG_DIAG_GRAPH_RENDER_JS__
           status.hidden = false;
           shell.classList.add("sql-format-fallback");
         }
+      }
+      if (currentSourceTruncated) {
+        currentSourceText = currentSourceText.trimEnd() + "...";
       }
       code.textContent = currentSourceText;
       code.className = "language-" + currentSourceLanguage;
@@ -2573,6 +2642,7 @@ __PG_DIAG_GRAPH_RENDER_JS__
       hideReportModal(modal);
       currentSourceText = "";
       originalSourceText = "";
+      currentSourceTruncated = false;
       currentSourceLanguage = "";
       const copyButton = document.getElementById("copySource");
       copyButton.textContent = "Copy";
@@ -2752,6 +2822,12 @@ __PG_DIAG_GRAPH_RENDER_JS__
 
       const shell = document.createElement("div");
       shell.className = "chart-shell";
+      if ((result.chart || {}).caption) {
+        const caption = document.createElement("p");
+        caption.className = "chart-caption";
+        caption.textContent = result.chart.caption;
+        shell.appendChild(caption);
+      }
       const container = document.createElement("div");
       container.className = "echarts-chart";
       container.id = "echarts_chart_" + pendingCharts.length;
@@ -2776,8 +2852,13 @@ __PG_DIAG_GRAPH_RENDER_JS__
           item: pending.item,
           series: pending.series,
           zoomRange: {start: 0, end: 100},
+          zoomHistory: [],
           panEnabled: false,
-          panDrag: null,
+          selectZoomEnabled: false,
+          navigationDrag: null,
+          zoomSelection: null,
+          replayingZoom: false,
+          suppressChartClickUntil: 0,
           legendPanel: null,
           exportMenu: null,
           observedResizeRaf: 0,
@@ -2789,11 +2870,15 @@ __PG_DIAG_GRAPH_RENDER_JS__
         }
         chart.on("datazoom", (event) => rememberEChartsZoom(entry, event));
         if (["query_event", "log_event"].includes((pending.result.chart || {}).tooltip_kind)) {
-          chart.on("click", openQueryPlanViewerFromChart);
+          chart.on("click", (event) => {
+            if (performance.now() >= entry.suppressChartClickUntil) {
+              openQueryPlanViewerFromChart(event);
+            }
+          });
         }
         chart.setOption(buildEChartsOptions(entry), {notMerge: true});
         chart.resize();
-        bindEChartsPan(entry);
+        bindEChartsNavigation(entry);
         if (chartLegendVisible(pending.result)) {
           entry.legendPanel = createEChartsLegendPanel(entry);
           pending.shell.appendChild(entry.legendPanel);
@@ -2902,7 +2987,7 @@ __PG_DIAG_GRAPH_RENDER_JS__
           const finiteValues = data.map((point) => point.y).filter((value) => Number.isFinite(value));
           const total = finiteValues.reduce((sum, value) => sum + value, 0);
           const average = finiteValues.length ? total / finiteValues.length : Number.NEGATIVE_INFINITY;
-          return {name: entry.name, unit: entry.unit, _color: entry.color || "", _sourceIndex: sourceIndex, _average: average, data};
+          return {name: entry.name, unit: entry.unit, stack_group: entry.stack_group || "pg_diag_stack", _color: entry.color || "", _sourceIndex: sourceIndex, _average: average, data};
         })
         .filter((entry) => entry.data.some((point) => Number.isFinite(point.y)))
         .filter((entry) => logChart || entry.data.some((point) => Number.isFinite(point.y) && point.y !== 0));
@@ -3054,7 +3139,7 @@ __PG_DIAG_GRAPH_RENDER_JS__
         return {
           name: source.name,
           type: seriesType,
-          stack: stacked ? "pg_diag_stack" : undefined,
+          stack: stacked ? (source.stack_group || "pg_diag_stack") : undefined,
           data,
           smooth: !isBar,
           showSymbol: false,
@@ -3115,10 +3200,19 @@ __PG_DIAG_GRAPH_RENDER_JS__
           iconStyle: {borderColor: theme.muted, borderWidth: 1.5},
           emphasis: {iconStyle: {borderColor: theme.accent, borderWidth: 2}},
           feature: {
-            dataZoom: {
-              title: {zoom: "Select zoom", back: "Undo zoom"},
-              xAxisIndex: [0],
-              yAxisIndex: "none",
+            mySelectZoom: {
+              show: true,
+              title: "Select zoom - drag a time range",
+              icon: "path://M0 13.5h26.9M13.5 26.9V0M32.1 13.5H58V58H13.5V32.1",
+              iconStyle: chartModeIconStyle(entry.selectZoomEnabled, theme),
+              onclick: () => setEChartsNavigationMode(entry, entry.selectZoomEnabled ? "none" : "select"),
+            },
+            myUndoZoom: {
+              show: true,
+              title: "Undo zoom or pan",
+              icon: "path://M22 1.4L9.9 13.5l12.3 12.3M10 13.5H58V58H13.5V32.1",
+              iconStyle: {borderColor: entry.zoomHistory.length ? theme.muted : theme.lineStrong},
+              onclick: () => undoEChartsZoom(entry),
             },
             myPan: {
               show: true,
@@ -3126,10 +3220,7 @@ __PG_DIAG_GRAPH_RENDER_JS__
                 ? "Pan mode enabled - drag horizontally"
                 : "Pan by dragging",
               icon: "path://M5 11V8a1.5 1.5 0 0 1 3 0v2-4a1.5 1.5 0 0 1 3 0v4-5a1.5 1.5 0 0 1 3 0v5-3a1.5 1.5 0 0 1 3 0v7c0 4-2.5 7-7 7H9c-2.5 0-4-1-5.5-3L1 14a1.5 1.5 0 0 1 2.5-1.7L5 14z",
-              iconStyle: {
-                borderColor: entry.panEnabled ? theme.accent : theme.muted,
-                borderWidth: entry.panEnabled ? 2 : 1.5,
-              },
+              iconStyle: chartModeIconStyle(entry.panEnabled, theme),
               onclick: () => enableEChartsPan(entry),
             },
             myZoomIn: {
@@ -3144,7 +3235,12 @@ __PG_DIAG_GRAPH_RENDER_JS__
               icon: "path://M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M15 15l6 6M6 10h8",
               onclick: () => zoomEChart(entry, 2),
             },
-            restore: {show: true, title: "Reset zoom"},
+            myResetZoom: {
+              show: true,
+              title: "Reset zoom",
+              icon: "path://M3 10a9 9 0 1 1 0 8M3 3v7h7",
+              onclick: () => resetEChartsZoom(entry),
+            },
             myExport: {
               show: true,
               title: "Export",
@@ -3328,119 +3424,204 @@ __PG_DIAG_GRAPH_RENDER_JS__
       }
     }
 
+    function sameEChartsZoom(left, right) {
+      return Math.abs(left.start - right.start) < 1e-7 && Math.abs(left.end - right.end) < 1e-7;
+    }
+
+    function pushEChartsZoomHistory(entry, range) {
+      entry.zoomHistory.push({start: range.start, end: range.end});
+      if (entry.zoomHistory.length > 100) entry.zoomHistory.shift();
+    }
+
     function rememberEChartsZoom(entry, event) {
       const payload = event && Array.isArray(event.batch) ? event.batch[0] : event;
-      const start = Number(payload && payload.start);
-      const end = Number(payload && payload.end);
-      if (Number.isFinite(start) && Number.isFinite(end)) {
-        entry.zoomRange = {start, end};
-      }
-    }
-
-    function bindEChartsPan(entry) {
-      const renderer = entry.chart.getZr();
-      renderer.on("mousedown", (event) => {
-        const nativeEvent = event.event || {};
-        const range = entry.zoomRange || {start: 0, end: 100};
-        const span = range.end - range.start;
-        if (
-          !entry.panEnabled
-          || (nativeEvent.button !== undefined && nativeEvent.button !== 0)
-          || span >= 99.999
-          || !entry.chart.containPixel({gridIndex: 0}, [event.offsetX, event.offsetY])
-        ) {
-          return;
+      // Value-based actions do not carry percentages. Read the resolved range
+      // instead of keeping a stale range for the next toolbar action.
+      const resolved = payload && payload.start != null && payload.end != null
+        ? payload : entry.chart.getOption().dataZoom[0];
+      const start = Number(resolved.start);
+      const end = Number(resolved.end);
+      if (!Number.isFinite(start) || !Number.isFinite(end)) return;
+      const range = {start, end};
+      if (!sameEChartsZoom(entry.zoomRange, range)) {
+        if (!entry.replayingZoom && !entry.navigationDrag) {
+          pushEChartsZoomHistory(entry, entry.zoomRange);
         }
-        entry.panDrag = {
-          startX: Number(nativeEvent.clientX),
-          width: Math.max(entry.chart.getWidth(), 1),
-          range: {start: range.start, end: range.end},
-        };
-        activeEChartsPanEntry = entry;
-        window.addEventListener(
-          "mousemove",
-          moveEChartsPan,
-          {capture: true, passive: false},
-        );
-        window.addEventListener(
-          "mouseup",
-          finishActiveEChartsPan,
-          {capture: true, once: true},
-        );
-        renderer.setCursorStyle("grabbing");
-        if (typeof nativeEvent.preventDefault === "function") {
-          nativeEvent.preventDefault();
-        }
-      });
-    }
-
-    function moveEChartsPan(event) {
-      const entry = activeEChartsPanEntry;
-      const drag = entry && entry.panDrag;
-      if (!entry || !entry.panEnabled || !drag) {
-        return;
+        entry.zoomRange = range;
       }
-      const span = drag.range.end - drag.range.start;
-      const shift = ((event.clientX - drag.startX) / drag.width) * span;
-      const start = Math.max(0, Math.min(100 - span, drag.range.start - shift));
-      const end = start + span;
-      entry.zoomRange = {start, end};
-      entry.chart.dispatchAction({type: "dataZoom", dataZoomIndex: 0, start, end});
-      event.preventDefault();
+      updateEChartsNavigationControls(entry);
     }
 
-    function finishActiveEChartsPan() {
-      if (activeEChartsPanEntry) {
-        finishEChartsPanDrag(activeEChartsPanEntry);
-      }
+    function chartModeIconStyle(active, theme) {
+      return {borderColor: active ? theme.accent : theme.muted, borderWidth: active ? 2 : 1.5};
     }
 
-    function finishEChartsPanDrag(entry) {
-      window.removeEventListener("mousemove", moveEChartsPan, true);
-      window.removeEventListener("mouseup", finishActiveEChartsPan, true);
-      activeEChartsPanEntry = null;
-      entry.panDrag = null;
-      entry.chart.getZr().setCursorStyle(entry.panEnabled ? "grab" : "default");
+    function updateEChartsNavigationControls(entry) {
+      const signature = [entry.panEnabled, entry.selectZoomEnabled, Boolean(entry.zoomHistory.length)].join(":");
+      if (entry.navigationToolbarSignature === signature) return;
+      entry.navigationToolbarSignature = signature;
+      const theme = echartsThemeOptions();
+      entry.chart.setOption({toolbox: {feature: {
+        mySelectZoom: {iconStyle: chartModeIconStyle(entry.selectZoomEnabled, theme)},
+        myPan: {
+          title: entry.panEnabled ? "Pan mode enabled - drag horizontally" : "Pan by dragging",
+          iconStyle: chartModeIconStyle(entry.panEnabled, theme),
+        },
+        myUndoZoom: {iconStyle: {borderColor: entry.zoomHistory.length ? theme.muted : theme.lineStrong}},
+      }}});
+    }
+
+    function setEChartsNavigationMode(entry, mode) {
+      finishEChartsNavigationDrag(entry, true);
+      entry.panEnabled = mode === "pan";
+      entry.selectZoomEnabled = mode === "select";
+      entry.container.classList.toggle("chart-navigation-enabled", entry.panEnabled || entry.selectZoomEnabled);
+      entry.chart.getZr().setCursorStyle(entry.panEnabled ? "grab" : entry.selectZoomEnabled ? "crosshair" : "default");
+      updateEChartsNavigationControls(entry);
     }
 
     function enableEChartsPan(entry) {
-      entry.panEnabled = !entry.panEnabled;
-      finishEChartsPanDrag(entry);
-      entry.chart.dispatchAction({
-        type: "takeGlobalCursor",
-        key: "dataZoomSelect",
-        dataZoomSelectActive: false,
-      });
-      const range = entry.zoomRange || {start: 0, end: 100};
-      if (entry.panEnabled && range.end - range.start >= 99.999) {
-        zoomEChart(entry, 0.8);
+      setEChartsNavigationMode(entry, entry.panEnabled ? "none" : "pan");
+    }
+
+    function applyEChartsZoom(entry, range, replay = false) {
+      entry.replayingZoom = replay;
+      try {
+        entry.chart.dispatchAction({type: "dataZoom", dataZoomIndex: 0, start: range.start, end: range.end});
+      } finally {
+        entry.replayingZoom = false;
       }
-      const theme = echartsThemeOptions();
-      entry.chart.setOption({
-        toolbox: {
-          feature: {
-            myPan: {
-              title: entry.panEnabled
-                ? "Pan mode enabled - drag horizontally"
-                : "Pan by dragging",
-              iconStyle: {
-                borderColor: entry.panEnabled ? theme.accent : theme.muted,
-                borderWidth: entry.panEnabled ? 2 : 1.5,
-              },
-            },
-          },
-        },
+    }
+
+    function undoEChartsZoom(entry) {
+      finishEChartsNavigationDrag(entry, true);
+      const range = entry.zoomHistory.pop();
+      if (range) applyEChartsZoom(entry, range, true);
+      updateEChartsNavigationControls(entry);
+    }
+
+    function resetEChartsZoom(entry) {
+      setEChartsNavigationMode(entry, "none");
+      entry.zoomHistory.length = 0;
+      applyEChartsZoom(entry, {start: 0, end: 100}, true);
+      updateEChartsNavigationControls(entry);
+    }
+
+    function bindEChartsNavigation(entry) {
+      const renderer = entry.chart.getZr();
+      renderer.on("mousedown", (event) => {
+        const nativeEvent = event.event || {};
+        if ((!entry.panEnabled && !entry.selectZoomEnabled)
+            || (nativeEvent.button !== undefined && nativeEvent.button !== 0)
+            || !entry.chart.containPixel({gridIndex: 0}, [event.offsetX, event.offsetY])) return;
+        if (activeEChartsDragEntry) finishEChartsNavigationDrag(activeEChartsDragEntry, true);
+        const grid = entry.chart.getModel().getComponent("grid", 0).coordinateSystem.getRect();
+        const range = entry.zoomRange;
+        entry.navigationDrag = {
+          mode: entry.panEnabled ? "pan" : "select",
+          startX: Number(nativeEvent.clientX),
+          startPlotX: event.offsetX - grid.x,
+          endPlotX: event.offsetX - grid.x,
+          width: Math.max(grid.width, 1),
+          range: {start: range.start, end: range.end},
+          moved: false,
+        };
+        if (entry.selectZoomEnabled) {
+          const selection = document.createElement("div");
+          selection.className = "chart-zoom-selection";
+          selection.style.top = grid.y + "px";
+          selection.style.height = grid.height + "px";
+          selection.style.left = event.offsetX + "px";
+          selection.style.width = "0px";
+          entry.container.appendChild(selection);
+          entry.zoomSelection = selection;
+          entry.navigationDrag.gridLeft = grid.x;
+        }
+        activeEChartsDragEntry = entry;
+        entry.container.classList.add("chart-navigation-dragging");
+        window.addEventListener("mousemove", moveEChartsNavigation, {capture: true, passive: false});
+        window.addEventListener("mouseup", finishActiveEChartsNavigation, {capture: true, once: true});
+        window.addEventListener("blur", cancelActiveEChartsNavigation);
+        window.addEventListener("keydown", cancelEChartsNavigationOnEscape);
+        renderer.setCursorStyle(entry.panEnabled ? "grabbing" : "crosshair");
+        if (typeof nativeEvent.preventDefault === "function") nativeEvent.preventDefault();
+      });
+      renderer.on("mousemove", (event) => {
+        if (entry.navigationDrag || (!entry.panEnabled && !entry.selectZoomEnabled)) return;
+        const inside = entry.chart.containPixel({gridIndex: 0}, [event.offsetX, event.offsetY]);
+        renderer.setCursorStyle(inside ? (entry.panEnabled ? "grab" : "crosshair") : "default");
       });
     }
 
+    function moveEChartsNavigation(event) {
+      const entry = activeEChartsDragEntry;
+      const drag = entry && entry.navigationDrag;
+      if (!drag) return;
+      const distance = event.clientX - drag.startX;
+      if (Math.abs(distance) >= 3) drag.moved = true;
+      if (!drag.moved) return;
+      if (drag.mode === "pan") {
+        const span = drag.range.end - drag.range.start;
+        const shift = (distance / drag.width) * span;
+        const start = Math.max(0, Math.min(100 - span, drag.range.start - shift));
+        applyEChartsZoom(entry, {start, end: start + span});
+      } else {
+        drag.endPlotX = Math.max(0, Math.min(drag.width, drag.startPlotX + distance));
+        entry.zoomSelection.style.left = drag.gridLeft + Math.min(drag.startPlotX, drag.endPlotX) + "px";
+        entry.zoomSelection.style.width = Math.abs(drag.endPlotX - drag.startPlotX) + "px";
+      }
+      event.preventDefault();
+    }
+
+    function finishActiveEChartsNavigation(event) {
+      if (activeEChartsDragEntry) {
+        moveEChartsNavigation(event);
+        finishEChartsNavigationDrag(activeEChartsDragEntry);
+      }
+    }
+
+    function cancelActiveEChartsNavigation() {
+      if (activeEChartsDragEntry) finishEChartsNavigationDrag(activeEChartsDragEntry, true);
+    }
+
+    function cancelEChartsNavigationOnEscape(event) {
+      if (event.key === "Escape") cancelActiveEChartsNavigation();
+    }
+
+    function finishEChartsNavigationDrag(entry, cancelled = false) {
+      const drag = entry.navigationDrag;
+      if (!drag) return;
+      window.removeEventListener("mousemove", moveEChartsNavigation, true);
+      window.removeEventListener("mouseup", finishActiveEChartsNavigation, true);
+      window.removeEventListener("blur", cancelActiveEChartsNavigation);
+      window.removeEventListener("keydown", cancelEChartsNavigationOnEscape);
+      activeEChartsDragEntry = null;
+      entry.navigationDrag = null;
+      entry.container.classList.remove("chart-navigation-dragging");
+      if (entry.zoomSelection) entry.zoomSelection.remove();
+      entry.zoomSelection = null;
+      if (drag.moved) entry.suppressChartClickUntil = performance.now() + 250;
+      if (cancelled) {
+        if (drag.mode === "pan") applyEChartsZoom(entry, drag.range, true);
+      } else if (drag.mode === "pan") {
+        if (!sameEChartsZoom(drag.range, entry.zoomRange)) pushEChartsZoomHistory(entry, drag.range);
+      } else if (drag.moved && Math.abs(drag.endPlotX - drag.startPlotX) >= 3) {
+        const span = drag.range.end - drag.range.start;
+        applyEChartsZoom(entry, {
+          start: drag.range.start + Math.min(drag.startPlotX, drag.endPlotX) / drag.width * span,
+          end: drag.range.start + Math.max(drag.startPlotX, drag.endPlotX) / drag.width * span,
+        });
+      }
+      entry.chart.getZr().setCursorStyle(entry.panEnabled ? "grab" : entry.selectZoomEnabled ? "crosshair" : "default");
+      updateEChartsNavigationControls(entry);
+    }
+
     function zoomEChart(entry, multiplier) {
-      const range = entry.zoomRange || {start: 0, end: 100};
+      const range = entry.zoomRange;
       const center = (range.start + range.end) / 2;
       const span = Math.min(100, Math.max(0.5, (range.end - range.start) * multiplier));
       const start = Math.max(0, Math.min(100 - span, center - span / 2));
-      const end = start + span;
-      entry.zoomRange = {start, end};
-      entry.chart.dispatchAction({type: "dataZoom", dataZoomIndex: 0, start, end});
+      applyEChartsZoom(entry, {start, end: start + span});
     }
 
     function chartExportFileName(item) {
@@ -3697,20 +3878,29 @@ __PG_DIAG_GRAPH_RENDER_JS__
       const viewer = point.data.pgDiagViewer;
       const clickHint = viewer && typeof viewer === "object" && viewer.read_only === true
         ? '<div class="pg-diag-chart-tooltip-action">Click to show explain</div>'
-        : "";
+        : queryTextForId(metadata.query_ref)
+          ? '<div class="pg-diag-chart-tooltip-action">Click to show SQL</div>' : "";
       const rows = [
         ["Date/time", String(metadata.log_time || "Unavailable"), ""],
         ["Duration", durationLabel, ""],
+        ["Stage", metadata.stage, ""],
+        ["Occurrences in bucket", metadata.occurrences, ""],
+        ["Database", metadata.database_name, ""],
+        ["User", metadata.user_name, ""],
+        ["Application", metadata.application_name, ""],
+        ["PID", metadata.process_id, ""],
+        ["Session", metadata.session_id, ""],
         ["Query", querySample, "pg-diag-chart-tooltip-query"],
-      ].map((entry) => {
+      ].filter(entry => entry[1] !== null && entry[1] !== undefined && entry[1] !== "").map((entry) => {
         return '<div class="pg-diag-chart-tooltip-detail-row">'
           + '<span class="pg-diag-chart-tooltip-detail-label">' + escapeChartLabel(entry[0]) + '</span>'
-          + '<span class="pg-diag-chart-tooltip-detail-value ' + entry[2] + '">' + escapeChartLabel(entry[1]) + '</span>'
+          + '<span class="pg-diag-chart-tooltip-detail-value ' + entry[2] + '">' + escapeChartLabel(String(entry[1])) + '</span>'
           + '</div>';
       }).join("");
       return '<div class="pg-diag-chart-tooltip">'
         + clickHint
-        + '<div class="pg-diag-chart-tooltip-title">auto_explain query</div>'
+        + '<div class="pg-diag-chart-tooltip-title">'
+        + escapeChartLabel(metadata.event_source === "duration" ? "Logged duration" : "auto_explain query") + '</div>'
         + '<div class="pg-diag-chart-tooltip-rows">' + rows + '</div>'
         + '</div>';
     }
@@ -3925,7 +4115,8 @@ __PG_DIAG_GRAPH_RENDER_JS__
         const totals = new Map();
         for (const entry of series || []) {
           for (const point of entry.data || []) {
-            totals.set(point.x, (totals.get(point.x) || 0) + Math.abs(Number(point.y) || 0));
+            const key = JSON.stringify([entry.stack_group || "pg_diag_stack", point.x]);
+            totals.set(key, (totals.get(key) || 0) + Math.abs(Number(point.y) || 0));
           }
         }
         maximum = Math.max(0, ...totals.values());

@@ -3,6 +3,7 @@
 This instruction belongs to report item `server_log.checkpoints`. The item is backed by `server_log.checkpoints` (trusted Python source) and consumes the csvlog window collected with `--log-depth-time-min`.
 
 ## What this item shows
+- The table keeps the newest 200 series; counts and WAL-pressure assessment cover the full collected window. The summary and result metadata report omitted events separately.
 - `checkpoint`/`restartpoint` starting and complete events: trigger reason, buffers written, and `write`/`sync`/`total` seconds from the complete line.
 - Requires `log_checkpoints = on` (the default since PostgreSQL 15).
 

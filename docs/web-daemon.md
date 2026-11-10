@@ -179,7 +179,8 @@ Conditions can nest `all` and `any`. Leaf comparisons are `gt`, `gte`, `lt`,
 `lte`, `eq`, `ne`. Aggregation is `last` or `mean`/`min`/`max` with a `window`
 such as `3m`. A mean is weighted by elapsed sample time. Incomplete windows,
 failed measurements and excessive gaps evaluate to unknown; they do not confirm
-a trigger. `for` requires continuous confirmation. Changing a condition resets
+a trigger. Window minima and maxima include the current measurement immediately.
+`for` requires continuous confirmation. Changing a condition resets
 its window/confirmation without discarding the already-handled episode latch.
 
 After firing, the rule requires its recovery condition and cooldown before it
@@ -199,12 +200,14 @@ its running job.
 | `pg.lock_wait_max_seconds` | Greatest age of a currently ungranted lock request. |
 
 Only sources needed by enabled rules are polled. PostgreSQL observation uses a
-read-only connection, bounded statements and `pg_read_all_stats` (or superuser)
-visibility; insufficient visibility is unknown rather than a false zero. Report
-collection has its existing permissions requirements. Lock age comes from
+read-only connection, bounded statements and effective `pg_read_all_stats` (or
+superuser) privileges, checked on every sample. Membership without inheritance
+is insufficient; missing or revoked privileges yield unknown rather than a false
+zero. Report collection has its existing permissions requirements. Lock age comes from
 `pg_locks.waitstart` when available; otherwise it is a lower-bound observed age
-keyed by backend identity and lock identity. A lost/changed wait or sampling gap
-resets that observation. Query/transaction age is never substituted for wait age.
+keyed by backend identity and lock identity. A lost/changed wait, sampling gap,
+or disabling lock-age observation resets that observation. Query/transaction age
+is never substituted for wait age.
 
 ## Host and PostgreSQL inventory
 

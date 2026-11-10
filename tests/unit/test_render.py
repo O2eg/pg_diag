@@ -422,7 +422,9 @@ def test_html_embedded_json_is_inert_and_escaped() -> None:
     assert "zoomOnMouseWheel: false" in html
     assert "moveOnMouseMove: false" in html
     assert "toolbox: {" in html
-    assert "dataZoom: {" in html
+    assert "mySelectZoom: {" in html
+    assert "myUndoZoom: {" in html
+    assert "myResetZoom: {" in html
     assert "myPan: {" in html
     assert "myZoomIn: {" in html
     assert "myZoomOut: {" in html
@@ -447,15 +449,7 @@ def test_html_embedded_json_is_inert_and_escaped() -> None:
     assert 'entry.chart.dispatchAction({type: "legendToggleSelect", name: seriesName})' in html
     assert "show: exporting && showLegend" in html
     assert 'entry.chart.dispatchAction({type: "dataZoom"' in html
-    assert "dataZoomSelectActive: false" in html
-    assert "bindEChartsPan(entry)" in html
-    assert "entry.panDrag = {" in html
-    assert "range.end - range.start >= 99.999" in html
-    assert "zoomEChart(entry, 0.8)" in html
-    assert (
-        '"mousemove",\n          moveEChartsPan,\n          {capture: true, passive: false}' in html
-    )
-    assert "function moveEChartsPan(event)" in html
+    assert "bindEChartsNavigation(entry)" in html
     assert "downloadEChartsCsv(entry)" in html
     assert 'new Blob([csv], {type: "text/csv;charset=utf-8"})' in html
     assert 'icon: "path://M2 8h7V2h6v6h7L12 20z"' in html
@@ -511,7 +505,7 @@ def test_html_embedded_json_is_inert_and_escaped() -> None:
     assert "max-height: calc(100dvh - clamp(24px, 6vh, 48px));" in html
     assert 'id="pg-explain-viewer-library"' in html
     assert "pg-explain-viewer 0.7.3 - MIT license" in html
-    assert 'chart.on("click", openQueryPlanViewerFromChart)' in html
+    assert 'openQueryPlanViewerFromChart(event)' in html
     assert "window.PgPlan.parse(planText)" in html
     assert "window.PgPlanRender.render(root, plan" in html
     assert "viewer.read_only !== true" in html

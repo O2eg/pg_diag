@@ -517,3 +517,25 @@ python_sources:
       bucket_seconds: 60
     function: collect
     timeout_ms: 3000
+  server_log.duration_queries:
+    targets: [db]
+    item_type: chart
+    title: Ordinary Query Durations By Time Bucket
+    description: Retain the globally slowest SQL/database/stage representatives by duration priority, then display up to 15 per time bucket and stage column. Statement/execute, parse, bind and unknown stages use separate stacks; each block opens SQL.
+    python_file: server_log/duration_queries.py
+    settings:
+      bucket_seconds: 60
+      point_limit: 2000
+    function: collect
+    timeout_ms: 5000
+  server_log.top_duration_queries:
+    targets: [db]
+    title: Top Ordinary Queries By Duration
+    description: Top 100 ordinary SQL/database/user/application/stage groups ranked by maximum duration, with total duration, occurrence count, first/last times and clickable Query IDs; independent of chart selection limits.
+    python_file: server_log/top_duration_queries.py
+    function: collect
+    timeout_ms: 5000
+    display:
+      default_sort:
+        column: max_duration_ms
+        direction: desc

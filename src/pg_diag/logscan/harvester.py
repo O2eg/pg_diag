@@ -196,7 +196,7 @@ function splitkey(l,   i, ch, q, commas, fs, idp, len) {
     }
     if (ch == "\"") { q = 1; continue }
     if (ch != ",") continue
-    if (commas >= 1 && commas <= 4) idp = idp substr(l, fs, i - fs) ","
+    if (commas >= 1 && commas != 6) idp = idp substr(l, fs, i - fs) ","
     commas += 1
     fs = i + 1
     if (commas == 11) { SK_ID = idp; SK_TAIL = substr(l, i + 1); return 1 }

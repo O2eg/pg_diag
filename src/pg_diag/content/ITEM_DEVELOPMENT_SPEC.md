@@ -789,6 +789,18 @@ a collector-sanitized, bounded `plan_text`, its `plan_format`, and
 rather than the shared axis tooltip, and opens viewer data only in the bundled
 read-only plan viewer.
 
+Ordinary duration events MAY use the same tooltip with `event_source: duration`
+and an explicit `stage` (`statement`, `execute`, `parse`, `bind`, or
+`duration_only`). Optional database/user/application, process/session, and
+occurrence metadata describe the selected event. A `query_ref` resolves a
+sanitized shared SQL sample and opens it on click when no plan is supplied.
+
+A stacked chart series MAY declare `stack_group`. Series with different groups
+form adjacent columns rather than adding their values together; axis scaling
+also treats each group independently. Without it, all series use one stack,
+preserving existing reports. `chart.caption` MAY describe these groups and the
+meaning of a block; it is rendered as plain text above the chart.
+
 ### 13.3 Legend and shared-tooltip ordering
 
 By default, the renderer orders chart series in the legend by descending

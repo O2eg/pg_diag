@@ -987,7 +987,7 @@ def test_item_type_selection_errors_are_reported_before_connecting(repo_root: Pa
 
     proc = run_cli(repo_root, "one-shot", "--item-type", "chart")
     assert proc.returncode == 2
-    assert "server_log.auto_explain_plans" in proc.stderr  # the two python charts need the DB
+    assert "server_log.auto_explain_plans" in proc.stderr  # Python log charts need the DB
     assert "full report" not in proc.stderr
 
 
@@ -1018,6 +1018,7 @@ def test_logs_cli_item_type_chart_keeps_only_python_charts(repo_root: Path, tmp_
     artifact = json.loads((out_dir / "report.json").read_text(encoding="utf-8"))
     assert sorted(artifact["items"]) == [
         "server_log.auto_explain_plans",
+        "server_log.duration_queries",
         "server_log.query_termination_events",
     ]
     assert {item["item_type"] for item in artifact["items"].values()} == {"chart"}

@@ -3,6 +3,7 @@
 This instruction belongs to report item `server_log.wraparound_pressure`. The item is backed by `server_log.wraparound_pressure` (trusted Python source) and consumes the csvlog window collected with `--log-depth-time-min`.
 
 ## What this item shows
+- The table keeps the newest 100 series. Event totals and stop-stage detection cover the full collected window, including omitted rows; omissions are reported separately.
 - Warnings `database "X" must be vacuumed within N transactions` and the stop-stage errors where the database no longer accepts commands.
 - These messages otherwise drown among ordinary warnings with an `ok` severity; here any row is a `high` finding with the database name and remaining transaction budget.
 

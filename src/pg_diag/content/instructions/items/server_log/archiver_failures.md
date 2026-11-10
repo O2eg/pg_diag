@@ -3,6 +3,7 @@
 This instruction belongs to report item `server_log.archiver_failures`. The item is backed by `server_log.archiver_failures` (trusted Python source) and consumes the csvlog window collected with `--log-depth-time-min`.
 
 ## What this item shows
+- The table keeps the newest 100 series. The failure total includes all collected events, including omitted rows; the summary and result metadata report the omissions.
 - Failed `archive_command` invocations, collapsed into series with first/last time and repeat counts; the sanitized `detail` column carries the failed command.
 - Any row is incident-grade: un-archived WAL accumulates in `pg_wal` and the WAL archive has a gap until archiving recovers.
 

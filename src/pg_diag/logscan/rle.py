@@ -2,13 +2,13 @@
 
 Two independent layers:
 
-* :class:`PhysicalRle` — transport-level, provably safe: collapses only
-  physically adjacent logical records whose identity fields (user, database, pid,
-  client) AND record tail are byte-identical. Never merges across files or
-  ranges.
+* :class:`PhysicalRle` — transport-level: collapses only physically adjacent
+  logical records equal apart from timestamp and session line number. Never
+  merges across files or ranges, or collapses chart event timestamps.
 * :func:`merge_client_series` — item-facing stream RLE over parsed, sanitized
   records: same fingerprint AND same identity (user, database, client host),
-  bounded time gap.
+  bounded time gap. The phase's additional guard requires equal event evidence;
+  a normalized fingerprint alone cannot preserve numeric metrics or identities.
 
 Identity must survive both layers: merging records of different users into one
 series silently misattributes events (review finding, 2026-08-31).
@@ -23,12 +23,14 @@ from collections.abc import Callable, Iterable, Iterator
 from .model import RawSeries
 
 _PREFIX_FIELDS = 11  # log_time .. transaction_id
-_IDENTITY_FIELDS = frozenset({1, 2, 3, 4})  # user, database, pid, connection_from
+# Only timestamp (0) and the advancing session line number (6) may differ.
+_IDENTITY_FIELDS = frozenset({1, 2, 3, 4, 5, 7, 8, 9, 10})
 _QUOTE = 0x22
 _COMMA = 0x2C
 
 # Shared with the shell harvester: chart events need every original timestamp.
 PRESERVE_EVENT_MARKERS = (
+    b"duration:",
     b" ms  plan:",
     b",57014,",
     b",55P03,",
@@ -44,7 +46,7 @@ PRESERVE_EVENT_MARKERS = (
 def split_key(line: bytes, fields: int = _PREFIX_FIELDS) -> tuple[bytes, bytes] | None:
     """Return ``(identity, tail)`` for one csvlog line, or None.
 
-    ``identity`` is the raw byte slice of the user/database/pid/client fields;
+    ``identity`` contains session, command, transaction and connection fields;
     ``tail`` is everything after the leading ``fields`` CSV fields. Explicit
     quote-aware byte scanner (no regex: awk dialects disagree on ``{n}``; this
     is also the reference model for the harvester's awk scanner).

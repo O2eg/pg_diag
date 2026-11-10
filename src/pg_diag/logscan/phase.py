@@ -36,6 +36,7 @@ from .model import (
     LOGS_FINISH_RESERVE_SECONDS,
     MAX_CANDIDATE_FILES,
     PHASE_WALLCLOCK_SECONDS,
+    QUERY_TEXT_CAP,
     RAW_RECORD_CAP,
     REASON_CANDIDATE_LIMIT,
     REASON_PARSE_ERRORS,
@@ -306,7 +307,7 @@ def _finish(
                 catalog[reference] = record.query.strip()
                 if record.query_truncated:
                     metadata[reference] = {
-                        "truncated": True, "max_chars": LINE_CAP,
+                        "truncated": True, "max_chars": QUERY_TEXT_CAP,
                     }
     runtime = run.artifact.get("runtime") or {}
     interval_seconds = runtime.get("interval_seconds")
@@ -765,7 +766,7 @@ def _record_from_series(
     # display-oriented LINE_CAP used for messages.
     detail = sanitize_text(parsed.detail) if parsed.detail else None
     query = sanitize_text(parsed.query) if parsed.query else None
-    query_truncated = bool(query and len(query) > LINE_CAP)
+    query_truncated = bool(query and len(query) > QUERY_TEXT_CAP)
     if not query and auto_explain_plan is not None:
         query = auto_explain_plan.query_text
         query_truncated = auto_explain_plan.query_truncated
@@ -777,9 +778,9 @@ def _record_from_series(
         )
         if duration_query:
             query = duration_query.group(1)
-            query_truncated = len(query) > LINE_CAP
+            query_truncated = len(query) > QUERY_TEXT_CAP
     if query:
-        query = query[:LINE_CAP]
+        query = query[:QUERY_TEXT_CAP]
     context = sanitize_text(parsed.context)[:LINE_CAP] if parsed.context else None
     application_name = (
         sanitize_text(parsed.application_name)[:256] if parsed.application_name else None
@@ -835,23 +836,33 @@ def _merge_records(head: LogRecord, nxt: LogRecord) -> LogRecord:
     )
 
 
-def _can_merge_client_records(head: LogRecord, nxt: LogRecord) -> bool:
-    """Keep numeric resource metrics and event timestamps intact.
+_SERIES_EVIDENCE_FIELDS = (
+    "message", "message_full", "detail", "context", "query", "query_id",
+    "process_id", "connection_from", "application_name", "backend_type",
+    "session_id", "session_start_time", "command_tag", "transaction_id",
+    "utc_offset_seconds",
+)
 
-    Generic fingerprints deliberately normalize numbers for flood grouping.
-    For resource and lock-wait events those numbers carry sizes, durations,
-    waiters and targets; merging would retain only the first event's values.
-    WAL record lengths also determine whether a message indicates corruption.
+
+def _can_merge_client_records(head: LogRecord, nxt: LogRecord) -> bool:
+    """Collapse only repeated evidence, keeping chart timestamps individual.
+
+    Fingerprints normalize numbers for top-error grouping. Event items need
+    the original metrics, identities and DETAIL, so equality of fingerprints
+    is insufficient here. The first session line number locates a repeated
+    series; timestamps, counts and completeness flags are merged separately.
     """
+    if head.partial or nxt.partial or head.query_truncated or nxt.query_truncated:
+        return False
+    if any(getattr(head, field) != getattr(nxt, field) for field in _SERIES_EVIDENCE_FIELDS):
+        return False
     preserve_event_time = (
         "57014",
         "55P03",
         "57P01",
     )
     return not (
-        head.query != nxt.query
-        or head.query_id != nxt.query_id
-        or head.message.startswith(("duration:", "temporary file:", "invalid record length"))
+        head.message.startswith(("duration:", "temporary file:", "invalid record length"))
         or nxt.message.startswith(("duration:", "temporary file:", "invalid record length"))
         or head.auto_explain_plan is not None
         or nxt.auto_explain_plan is not None

@@ -368,6 +368,7 @@ def test_web_browser_workflow_and_shared_styles(web_service):
     web_service.path.write_text(yaml.safe_dump(cfg))
     automation = yaml.safe_load(web_service.automation_file.read_text())
     automation['sampling'] = {'interval': '600s', 'timeout': '1s', 'max_gap': '600s'}
+    automation['profiles']['browser_auto'] = {**PROFILE, 'label': 'Browser automatic report'}
     web_service.automation_file.write_text(yaml.safe_dump(automation))
     # The UI workflow uses a fake collector and deterministic inventory. Separate
     # integration tests exercise real discovery, preflight and CLI target selection.
@@ -714,6 +715,38 @@ web.main()
             finally:
                 hold.unlink(missing_ok=True)
                 page.unroute('**/api/jobs/*/cancel', delay_cancel)
+            # Exercise an enabled threshold through the form, daemon, Reports and download.
+            page.locator('nav [data-view=automation]').click()
+            page.locator('#new-rule').click()
+            page.locator('#rule-id').fill('browser_automatic')
+            page.locator('#rule-enabled').check()
+            page.locator('#rule-profile').select_option('browser_auto')
+            condition = page.locator('#rule-condition')
+            condition.get_by_label('Metric', exact=True).select_option('host.memory_available_pct')
+            condition.get_by_label('Threshold', exact=True).fill('0')
+            recovery = page.locator('#rule-recovery')
+            recovery.get_by_label('Metric', exact=True).select_option('host.memory_available_pct')
+            recovery.get_by_label('Comparison', exact=True).select_option('lt')
+            page.locator('#rule-form button[type=submit]').click()
+            sync_api.expect(page.locator('#rule-editor')).to_be_hidden()
+            page.locator('#start-daemon').click()
+            state = State(web_service.data_dir)
+            automatic = wait_for(lambda: next((j for j in state.jobs() if
+                j['source'] == 'daemon' and j['phase'] == 'finished'), None))
+            assert automatic['result'] == 'success' and automatic['archive_status'] == 'ready'
+            assert automatic['trigger']['rule_id'] == 'browser_automatic'
+            assert automatic['trigger']['evidence'][0]['measured'] > 0
+            sync_api.expect(page.locator('#rules-table')).to_contain_text('fired', timeout=10000)
+            page.locator('#stop-daemon').click()
+            sync_api.expect(page.locator('#daemon-badge')).to_have_text('Daemon not running', timeout=10000)
+            page.locator('nav [data-view=reports]').click()
+            row = page.locator('#reports-table tbody tr').filter(has_text='Browser automatic report')
+            with page.expect_download() as info:
+                row.get_by_role('link', name='Download', exact=True).click()
+            from pg_diag.service.archive import Archives
+            manifest = Archives.verify(Path(info.value.path()))
+            assert manifest['id'] == automatic['id'] and manifest['source'] == 'daemon'
+            assert {'report.html', 'trigger.json'} <= {f['name'] for f in manifest['files']}
             assert not errors, errors
             browser.close()
     finally:

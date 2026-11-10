@@ -6,7 +6,9 @@ from pg_diag.logscan.query_links import query_columns
 
 from pg_diag.executors.python import PythonSourceContext, PythonSourceResult, table_result
 from pg_diag.logscan.items_common import (
+    coverage_note,
     empty_result_status,
+    event_count_metadata,
     fmt_time,
     message_contains_any,
     resolve_english_window,
@@ -21,11 +23,10 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
     if early is not None:
         return PythonSourceResult(**early)
     events = [record for record in window.records if message_contains_any(record, _FRAGMENTS)]
+    counts = event_count_metadata(events, events[-EVENT_LIMIT:], EVENT_LIMIT)
     events = events[-EVENT_LIMIT:]
     rows: list[dict[str, Any]] = []
-    total = 0
     for record in reversed(events):  # newest first
-        total += record.repeat_count
         rows.append(
             {
                 "first_time": fmt_time(record.log_time),
@@ -39,23 +40,32 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
                 "count_complete": record.count_complete,
             }
         )
+    result = table_result(rows)
+    result.update(counts)
     if not rows:
         status, empty_severity, empty_issues = empty_result_status(window)
         return PythonSourceResult(
             collection_status=status,
-            result=table_result(rows),
+            result=result,
             issues=empty_issues,
             severity_level=empty_severity,
         )
+    note = coverage_note(window)
     issues = {
         "summary": {
             "severity": "high",
             "status": "fail",
             "title": "WAL archiving is failing",
             "description": (
-                f"{total} failed archive_command invocation(s) in the collected "
+                f"{counts['matched_event_count']} failed archive_command invocation(s) in the collected "
                 "window. Un-archived WAL accumulates in pg_wal and the WAL archive "
                 "has a gap."
+                + (
+                    f" {counts['omitted_event_count']} events omitted from the table by the "
+                    f"{EVENT_LIMIT}-row limit; the total includes them."
+                    if counts["omitted_series_count"] else ""
+                )
+                + (f" {note}" if note else "")
             ),
             "recommendation": (
                 "Fix archive_command (the detail column shows the failed command), then "
@@ -67,7 +77,7 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
     }
     return PythonSourceResult(
         collection_status="ok",
-        result=table_result(rows),
+        result=result,
         issues=issues,
         severity_level="high",
     )
