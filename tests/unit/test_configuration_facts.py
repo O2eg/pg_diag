@@ -131,6 +131,24 @@ def test_extract_configuration_facts_normalizes_tuning_inputs(
         validate_configuration_facts(facts)
 
 
+@pytest.mark.parametrize("source", ["collector session", "client"])
+def test_collector_session_settings_are_not_reported_as_server_facts(
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+) -> None:
+    monkeypatch.setattr(configuration_facts, "validate_artifact", lambda _artifact: None)
+    artifact = _artifact()
+    item = artifact["items"]["overview.pg_settings"]["result"]
+    names = [column["name"] for column in item["columns"]]
+    guard = dict(zip(names, item["rows"][0], strict=True))
+    guard.update(setting_name="statement_timeout", source=source)
+    item["rows"].append([guard[name] for name in names])
+
+    settings = extract_configuration_facts(artifact)["postgresql"]["settings"]
+
+    assert sorted(settings) == ["shared_buffers"]
+
+
 def test_cgroup_limits_are_not_applied_when_ambiguous_or_absent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

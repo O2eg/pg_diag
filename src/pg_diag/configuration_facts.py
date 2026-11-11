@@ -34,6 +34,9 @@ CRITICAL_ITEM_IDS = (
     "os.total_ram",
     "os.cpu_info",
 )
+# Rows whose value the collector's own session supplied (its startup-packet guards) say
+# nothing about the server: "client" is how reports made by older content packs label them.
+COLLECTOR_SESSION_SOURCES = frozenset({"collector session", "client"})
 
 
 def _canonical_hash(value: Any) -> str:
@@ -217,6 +220,8 @@ def extract_configuration_facts(
     for row in _table_rows(items.get("overview.pg_settings")):
         name = row.get("setting_name")
         if not isinstance(name, str) or not name:
+            continue
+        if row.get("source") in COLLECTOR_SESSION_SOURCES:
             continue
         settings[name] = {
             "value": row.get("setting_value"),

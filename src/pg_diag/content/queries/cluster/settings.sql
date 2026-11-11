@@ -1,19 +1,22 @@
 with base as (
   select
     name,
-    -- Use reset_val for lock_timeout/statement_timeout because the collector session can override them
-    -- during collection.
-    case
-      when name in ('lock_timeout', 'statement_timeout') then reset_val
-      else setting
-    end as effective_setting,
+    setting as effective_setting,
     unit,
     category,
     vartype,
     pending_restart,
+    -- The collector sets its guards (timeouts, read-only mode, search_path, application_name)
+    -- in the connection startup packet. PostgreSQL then reports source 'client', or 'session'
+    -- during a per-item timeout override, and reset_val holds the same startup value, so the
+    -- server-side value of such a row is not visible from this session.
     case
-      when name in ('lock_timeout', 'statement_timeout') and reset_val = boot_val then 'default'
-      when name in ('lock_timeout', 'statement_timeout') then 'pre-collector value'
+      when source = 'client'
+        or (
+          source = 'session'
+          and name in ('lock_timeout', 'statement_timeout', 'idle_in_transaction_session_timeout')
+        )
+        then 'collector session'
       else source
     end as effective_source,
     context,
@@ -21,12 +24,7 @@ with base as (
     sourceline,
     boot_val,
     reset_val,
-    -- For lock_timeout/statement_timeout, compare reset_val with boot_val
-    -- since source becomes 'session' during collection.
-    case
-      when name in ('lock_timeout', 'statement_timeout') then (reset_val = boot_val)
-      else (source = 'default')
-    end as is_default_bool
+    (source = 'default') as is_default_bool
   from pg_settings
 ), with_numeric as (
   select

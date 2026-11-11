@@ -59,7 +59,9 @@
       return row?.unit_normalized === "bytes" ? positive(row.setting_normalized) : null;
     };
     // Retain every current setting, including extensions and settings the engine does not tune.
+    // A row the collector's own session supplied is not a server setting; "client" is its older label.
     const currentRows = [...settings].filter(([name, row]) => /^[a-zA-Z_][\w.]*$/.test(name)
+      && row.source !== "collector session" && row.source !== "client"
       && (row.setting_value ?? row.setting) !== null && (row.setting_value ?? row.setting) !== undefined);
     const currentConfig = "name,setting,unit\n" + currentRows.map(([name, row]) =>
       [name, row.setting_value ?? row.setting, row.source_unit ?? row.unit ?? ""].map(csv).join(",")).join("\n") + "\n";

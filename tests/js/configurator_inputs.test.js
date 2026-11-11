@@ -55,6 +55,18 @@ test('capacity comes from online CPUs and total RAM, not utilization, free RAM o
   const result = generate(p); assert.equal(String(result.config.max_connections), '100');
   assert.ok(Object.keys(result.parameters).length > 30);
 });
+test('settings supplied by the collector session are not offered as the current server configuration', () => {
+  const a = artifact();
+  a.items['overview.pg_settings'].result.rows.push(
+    {setting_name: 'statement_timeout', setting_value: '1000', source_unit: 'ms', source: 'collector session'},
+    {setting_name: 'application_name', setting_value: 'pg_diag', source_unit: null, source: 'client'},
+    {setting_name: 'lock_timeout', setting_value: '15000', source_unit: 'ms', source: 'configuration file'});
+  const parsed = lib.parseUserConfig(prepare(a).currentConfig);
+  assert.equal(parsed.entries.size, 9);
+  assert.equal(parsed.entries.has('statement_timeout'), false);
+  assert.equal(parsed.entries.has('application_name'), false);
+  assert.equal(parsed.entries.get('lock_timeout').value, '15000');
+});
 test('all settings survive CSV roundtrip, including units, empty values, quotes and multiline extension values', () => {
   const a = artifact(), p = prepare(a), parsed = lib.parseUserConfig(p.currentConfig);
   assert.equal(parsed.entries.size, 8); assert.equal(parsed.skipped, 0);

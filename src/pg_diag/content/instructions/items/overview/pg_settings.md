@@ -18,7 +18,7 @@ This instruction belongs to report item `overview.pg_settings`. The item is back
 - `medium` is assigned when at least one setting has `pending_restart=true`.
 - `medium` is also assigned when `work_mem` remains at the PostgreSQL boot default.
 - Default `work_mem` is a review signal, not proof that it is too small. Global increases multiply across concurrent operations and sessions.
-- The collector temporarily guards its own `lock_timeout` and `statement_timeout`; displayed values use the pre-collector reset value for those settings.
+- The collector guards its own session through the connection startup packet (`statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`, `default_transaction_read_only`, `search_path`, `application_name`). Those rows carry source `collector session`: they show the collector's values, and the server-side values are not visible from this session.
 
 ## Common fault causes
 - Configuration changed but PostgreSQL was not restarted for postmaster-context settings.
