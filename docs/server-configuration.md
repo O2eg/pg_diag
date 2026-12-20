@@ -50,6 +50,8 @@ log_rotation_size = 100MB
 lc_messages = 'C'
 log_checkpoints = on
 log_autovacuum_min_duration = 0
+# PostgreSQL 19 and later only, for automatic ANALYZE
+# log_autoanalyze_min_duration = 0
 log_lock_waits = on
 log_temp_files = 0
 ```
@@ -124,6 +126,7 @@ is documented in
 | `log_rotation_age` / `log_rotation_size` | `1d` / `100MB` | Bounded files; `log_files_overview` flags disabled rotation as a finding |
 | `lc_messages` | `C`, `POSIX`, or `en_*` recommended | Enables all content items. With another locale, SQLSTATE-driven authentication failures/deadlocks remain complete; query termination and system incidents report structured-only partial coverage; the file overview remains complete; localized-message items report `unsupported`. |
 | `log_checkpoints` | `on` (default since PG15) | `checkpoints`: trigger reason, buffers, write/sync timings |
+| `log_autoanalyze_min_duration` (19+) | workload-specific ms threshold | Automatic ANALYZE has its own logging threshold on PostgreSQL 19 and later. |
 | `log_autovacuum_min_duration` | workload-specific ms threshold | `autovacuum_runs` chronology and `maintenance_events`; the latter emits only failures/emergencies/lock waits or successful runs crossing its documented 5 s / 128 MiB / 64 MiB thresholds |
 | `log_lock_waits` | `on` | Lock-wait history from the log (waits longer than `deadlock_timeout`); also enriches the error chronology |
 | `auto_explain.log_min_duration` | workload-specific threshold | `auto_explain_plans`: global top 2000 executions, then top 15 per configured time bucket (60 seconds by default) |

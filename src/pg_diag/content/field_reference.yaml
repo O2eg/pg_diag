@@ -134,12 +134,17 @@ field_reference:
     queries/*/variants[]/min_pg_version: Inclusive minimum PostgreSQL server_version_num.
     queries/*/variants[]/max_pg_version: Inclusive maximum PostgreSQL server_version_num when present.
     queries/*/variants[]/sql_file: SQL file executed for this variant.
+    queries/*/variants[]/display: Optional variant override for the query display settings.
+    queries/*/variants[]/display/default_sort: Initial sort for a version-specific result schema.
+    queries/*/variants[]/display/default_sort/column: Result column used for this variant.
+    queries/*/variants[]/display/default_sort/direction: Initial ascending or descending sort direction.
     queries/*/variants[]/semantic_columns: Stable semantic references mapped to physical result columns.
     queries/*/variants[]/semantic_columns/*: One semantic namespace such as dimensions, counters, or gauges.
     queries/*/variants[]/semantic_columns/*/*: Mapping from a semantic metric name to an SQL result-column name.
     queries/*/variants[]/column_statuses: Version-specific statuses for result columns that exist but cannot expose a value.
     queries/*/variants[]/column_statuses/*: Status descriptor for one version-specific result column.
     queries/*/variants[]/column_statuses/*/status: Machine-readable reason class for the unavailable column.
+    queries/*/variants[]/column_statuses/*/when_null: Apply this status only when all returned rows lack a value for the named capability counter.
     queries/*/variants[]/column_statuses/*/reason: Human-readable explanation for the unavailable column.
     scripts: Effective shell-source manifests after script-catalog defaults are merged.
     scripts/*: One effective shell source selected by script id.

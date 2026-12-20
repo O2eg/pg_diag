@@ -14,7 +14,8 @@ This instruction belongs to report item `snapshot_delta_workload.table_maintenan
 
 ## Interval coverage
 - The source keeps the top 200 cumulative maintenance rows at each endpoint and returns the top 50 comparable deltas.
-- Database statistics reset changes and endpoint Top-N churn are never treated as zero activity.
+- PostgreSQL 19+ checks the reset time of each table. Missing endpoints never count as zero activity.
+- Earlier versions check the database reset time and counter decreases. A local reset followed by rapid growth can escape detection.
 
 ## Common fault causes
 - High table churn, low scale factors, wraparound prevention, stale statistics, and expensive index cleanup.

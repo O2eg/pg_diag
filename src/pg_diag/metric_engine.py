@@ -464,7 +464,7 @@ def _build_top_n_chart_result(
     samples: list[dict[str, Any]],
     semantic_columns: dict[str, dict[str, str]],
 ) -> dict[str, Any]:
-    top_n = metric.get("top_n") or {}
+    top_n = {**metric["top_n"], "epoch_refs": metric.get("epoch_refs") or []}
     sorted_samples = sorted(samples, key=lambda sample: str(sample.get("timestamp") or ""))
     chart = dict(metric.get("chart") or {"kind": "stacked_column"})
     if top_n.get("mode") == "first_last":
@@ -634,6 +634,10 @@ def _top_n_metric_value(
     semantic_columns: dict[str, dict[str, str]],
     interval_seconds: float,
 ) -> IntervalValue:
+    if top_n.get("epoch_refs") and first_row is not None:
+        status = _row_epoch_status(top_n["epoch_refs"], first_row, last_row, semantic_columns)
+        if status != INTERVAL_OK:
+            return IntervalValue(None, status)
     operation = top_n.get("operation") or "sum"
     value_refs = _top_n_value_refs(top_n)
     if operation == "ratio":
@@ -1155,16 +1159,8 @@ def _table_row_interval_status(
     unavailable_output_columns: set[str] | None = None,
 ) -> str:
     statuses: list[str] = []
-    for ref in table.get("epoch_refs") or []:
-        first_epoch = _resolve_ref(first_row, semantic_columns, ref)
-        last_epoch = _resolve_ref(last_row, semantic_columns, ref)
-        if first_epoch in (None, "") and last_epoch in (None, ""):
-            continue
-        if first_epoch in (None, "") or last_epoch in (None, ""):
-            statuses.append(INTERVAL_INVALID_VALUE)
-            continue
-        if str(first_epoch) != str(last_epoch):
-            statuses.append(INTERVAL_EPOCH_CHANGED)
+    if table.get("epoch_refs"):
+        statuses.append(_row_epoch_status(table["epoch_refs"], first_row, last_row, semantic_columns))
     for column in table.get("columns") or []:
         output_name = str(column.get("name") or column.get("ref") or "value")
         if output_name in (unavailable_output_columns or set()):
@@ -1441,7 +1437,7 @@ def _transform_interval_points(
             previous = point
             continue
 
-        epoch_status = _chart_epoch_status(previous, point)
+        epoch_status = _epoch_status(previous.get("epochs") or [], point.get("epochs") or [])
         seconds = _seconds_between(str(previous["t"]), str(point["t"]))
         if epoch_status != INTERVAL_OK:
             interval_counts[epoch_status] += 1
@@ -1472,9 +1468,19 @@ def _transform_interval_points(
     return points, interval_counts
 
 
-def _chart_epoch_status(previous: dict[str, Any], current: dict[str, Any]) -> str:
-    previous_epochs = previous.get("epochs") or []
-    current_epochs = current.get("epochs") or []
+def _row_epoch_status(
+    refs: list[str],
+    first_row: dict[str, Any],
+    last_row: dict[str, Any],
+    semantic_columns: dict[str, dict[str, str]],
+) -> str:
+    return _epoch_status(
+        [_resolve_ref(first_row, semantic_columns, ref) for ref in refs],
+        [_resolve_ref(last_row, semantic_columns, ref) for ref in refs],
+    )
+
+
+def _epoch_status(previous_epochs: list[Any], current_epochs: list[Any]) -> str:
     if len(previous_epochs) != len(current_epochs):
         return INTERVAL_INVALID_VALUE
     for first_epoch, last_epoch in zip(previous_epochs, current_epochs):

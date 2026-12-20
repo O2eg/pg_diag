@@ -83,6 +83,7 @@ VERSION_VARIANTS = {
         120000: "roles_publication_ownership_pg11_pg12",
         130000: "roles_publication_ownership_pg13_plus",
         180000: "roles_publication_ownership_pg13_plus",
+        190000: "roles_publication_ownership_pg19_plus",
     },
 }
 
@@ -121,7 +122,7 @@ def test_users_roles_items_resolve_database_scope(content_path: Path) -> None:
         assert item.source_metadata["database_scope"] == expected, key
 
 
-def test_users_roles_version_variants_cover_postgresql_10_to_18(content_path: Path) -> None:
+def test_users_roles_version_variants_cover_postgresql_10_to_19(content_path: Path) -> None:
     content = load_content(content_path)
     for query_id, expected in VERSION_VARIANTS.items():
         manifest = content.queries[query_id]
@@ -142,7 +143,7 @@ def test_users_roles_version_variants_cover_postgresql_10_to_18(content_path: Pa
             continue
         if query_id == "roles.parameter_privileges":
             continue
-        for version in (100000, 120000, 150000, 160000, 180000):
+        for version in (100000, 120000, 150000, 160000, 180000, 190000):
             selection = select_query_variant(query_id, content.queries[query_id], version)
             assert selection.status == "ok", (query_id, version)
 

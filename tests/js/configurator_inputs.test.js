@@ -87,9 +87,29 @@ test('missing/invalid required measurements hide availability instead of selecti
     const a = artifact(); a.items['os.total_ram'].result.rows[0].total_ram_bytes = val;
     assert.equal(prepare(a).ready, false, String(val));
   }
-  const a = artifact(); a.runtime.server_version_num = 190000; assert.equal(prepare(a).ready, false);
+  const a = artifact(); a.runtime.server_version_num = 200000; assert.equal(prepare(a).ready, false);
   a.runtime.server_version_num = 180004; a.items['overview.pg_settings'].result.row_count = 99;
   assert.equal(prepare(a).ready, false);
+});
+test('PG19 configurator computes and compares current settings for a dynamic logical publisher', () => {
+  const a = artifact();
+  a.runtime.server_version_num = 190000;
+  a.items['overview.pg_settings'].result.rows.push({setting_name:'effective_wal_level', setting_value:'logical'});
+  const slots = [{slot_type:'logical', temporary:true, plugin:'pgrepack'}];
+  a.items['replication.replication_slots'] = table(slots);
+  assert.equal(prepare(a).inputs.replication_mode,'physical');
+  slots.push({slot_type:'logical', temporary:false, plugin:'pgoutput'});
+  const p = prepare(a);
+  assert.equal(p.ready, true);
+  assert.equal(p.inputs.pg_version, '19');
+  assert.equal(p.inputs.replication_mode, 'logical');
+  const result = generate(p);
+  assert.ok(Object.hasOwn(result.config, 'io_max_workers'));
+  assert.ok(!Object.hasOwn(result.config, 'io_workers'));
+  const parsed = lib.parseUserConfig(p.currentConfig);
+  const meta = lib.loadSettingMetadata(lib.pgSettings, '19');
+  const diff = lib.diffConfigurations(result.parameters, parsed.entries, meta);
+  assert.ok(diff.matching > 0);
 });
 test('explicit cgroup quota/cpuset and memory limits constrain host values, unlimited sentinels do not', () => {
   const a = artifact(); a.items['os.resource_limits'] = table([{cpu_quota_us: 150000, cpu_period_us: 100000,
@@ -131,6 +151,8 @@ test('database volumes and replication entities are deduplicated; cumulative WAL
   assert.equal(p.inputs.peak_wal_rate,undefined); generate(p);
   a.items['snapshot_charts_db.wal_growth_rate'].result.series[0] = {unit:'bytes/s', points:[{value:null},{value:0},{value:100.9},{value:50}]};
   p=prepare(a); assert.equal(p.inputs.peak_wal_rate,'101');
+  a.items['snapshot_charts_db.wal_growth_rate'].result.series[0].name='full-page image bytes (cluster)';
+  assert.equal(prepare(a).inputs.peak_wal_rate,undefined);
 });
 test('compact reports with matrix rows are supported and errored items cannot supply capacity', () => {
   const a=artifact();

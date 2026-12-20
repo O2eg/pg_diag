@@ -5,8 +5,7 @@ select
   relid,
   schemaname,
   relname,
-  (select stats_reset from pg_stat_database where datname = current_database())
-    as database_stats_reset,
+  (select stats_reset from pg_stat_database where datname = current_database()) as counter_epoch,
   heap_blks_read::int8 as heap_blks_read,
   idx_blks_read::int8 as idx_blks_read,
   (heap_blks_read + idx_blks_read + toast_blks_read + tidx_blks_read)::int8 as total_blks_read,

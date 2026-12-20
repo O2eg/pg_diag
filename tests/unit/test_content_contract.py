@@ -28,6 +28,7 @@ from pg_diag.runtime_config import (
     ONE_SHOT_MODE,
     SNAPSHOTS_MODE,
 )
+from pg_diag.sql_lint import lint_sql
 from pg_diag.validator import has_errors, validate_content
 from pg_diag.versioning import select_query_variant
 
@@ -880,7 +881,7 @@ def test_activity_lock_instructions_define_complete_interpretation_contract(
         for section_id, _item_key, item_id, _item in iter_report_items(content)
         if section_id == "activity_locks"
     ]
-    assert len(item_ids) == 11
+    assert len(item_ids) == 12
     for item_id in item_ids:
         text = content.instructions[item_id]["text"]
         assert "This instruction belongs to" in text, item_id
@@ -1256,7 +1257,7 @@ def test_snapshot_delta_workload_defines_complete_interval_contract(
         if section_id == "snapshot_delta_workload"
     ]
 
-    assert len(item_ids) == 30
+    assert len(item_ids) == 31
     for item_id in item_ids:
         text = content.instructions[item_id]["text"]
         assert "This instruction belongs to" in text, item_id
@@ -2492,10 +2493,17 @@ def test_variant_selection_by_supported_pg_version(content_path: Path) -> None:
     )
 
 
+def test_pg19_repack_is_observable_but_cannot_be_run_by_a_collector() -> None:
+    assert not lint_sql("select command from pg_stat_progress_repack where command = 'REPACK'")
+    assert any(issue.code == "banned_statement" for issue in lint_sql("REPACK (CONCURRENTLY) demo"))
+
+
 def test_unsupported_pg_version_boundaries(content_path: Path) -> None:
     content = load_content(content_path)
     plan_low = build_plan(content, 90000)
-    plan_high = build_plan(content, 190000)
+    for version in (189999, 190000, 199999):
+        assert build_plan(content, version).supported_server_version
+    plan_high = build_plan(content, 200000)
 
     assert not plan_low.supported_server_version
     assert not plan_high.supported_server_version
@@ -2684,9 +2692,10 @@ def test_workload_sections_and_delta_dependencies_are_planned(content_path: Path
     assert by_id["backend_os.backend_proc_cpu"].source_metadata["source_sampler"] == "os.backend_proc"
 
 
-def test_snapshots_repeat_only_chart_query_sources(content_path: Path) -> None:
+@pytest.mark.parametrize("version", [180000, 190000])
+def test_snapshots_repeat_only_chart_query_sources(content_path: Path, version: int) -> None:
     content = load_content(content_path)
-    plan = build_plan(content, 180000, mode=SNAPSHOTS_MODE)
+    plan = build_plan(content, version, mode=SNAPSHOTS_MODE)
     metrics_by_source = {
         metric.get("source_query"): metric
         for metric in content.metrics.values()
@@ -2699,7 +2708,10 @@ def test_snapshots_repeat_only_chart_query_sources(content_path: Path) -> None:
         if item.source_kind == "query"
     ]
     assert visible_queries
-    assert {item.collection_scope for item in visible_queries} == {"once"}
+    assert {item.item_id for item in visible_queries if item.status == "unsupported"} == (
+        {"activity_locks.lock_statistics"} if version < 190000 else set()
+    )
+    assert {item.collection_scope for item in visible_queries if item.status == "planned"} == {"once"}
 
     repeated_queries = [
         item
@@ -2775,7 +2787,7 @@ def test_remaining_chart_sections_have_complete_and_consistent_contracts(
         for section_id, _item_key, item_id, _item in iter_report_items(content)
         if section_id in {"snapshot_charts_os", "snapshot_charts_db"}
     ]
-    assert len(chart_items) == 56
+    assert len(chart_items) == 57
     for item_id in chart_items:
         assert "## Automatic evaluation" in content.instructions[item_id]["text"], item_id
 

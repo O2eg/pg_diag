@@ -979,7 +979,7 @@ def _query_source_metadata(
         "cost": manifest.get("cost"),
         "source": manifest.get("source"),
         "optional": bool(manifest.get("optional")),
-        "display": manifest.get("display") or {},
+        "display": variant.get("display") or manifest.get("display") or {},
         "evaluation": manifest.get("evaluation") or {},
         "database_scope": manifest.get("database_scope"),
         "semantic_columns": variant.get("semantic_columns") or {},

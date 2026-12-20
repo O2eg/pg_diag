@@ -437,6 +437,10 @@ sections:
         state: collapsed
         render:
           empty_message: No blocking chains detected.
+      lock_statistics:
+        query: locks.lock_statistics
+        tags: [Locks, Waits]
+        state: collapsed
       lock_modes:
         query: locks.lock_modes
         tags: [Locks]
@@ -560,6 +564,12 @@ sections:
         metric: checkpoints.checkpointer_delta
         tags: [Checkpoints, "I/O"]
         state: collapsed
+      lock_waits_delta:
+        metric: locks.waits_delta
+        tags: [Locks, Waits]
+        state: collapsed
+        render:
+          empty_message: No increase in recorded lock waits or fast path slot exhaustion over comparable endpoints.
       wal_activity_delta:
         metric: wal.activity_delta
         tags: [WAL]
@@ -732,7 +742,7 @@ sections:
         tags: [Maintenance, Tables]
         state: expanded
         render:
-          empty_message: No CLUSTER or VACUUM FULL operations in progress.
+          empty_message: No CLUSTER, VACUUM FULL or REPACK operations in progress.
       copy_progress:
         query: progress.copy
         tags: [Maintenance, Tables]
@@ -1374,7 +1384,7 @@ sections:
         tags: [Logs, Vacuum, Maintenance]
         state: collapsed
         render:
-          empty_message: No autovacuum runs in the collected log window; check log_autovacuum_min_duration if runs were expected.
+          empty_message: No automatic vacuum or analyze runs in the collected log window. Check log_autovacuum_min_duration and, on PostgreSQL 19+, log_autoanalyze_min_duration.
       checkpoints:
         python: server_log.checkpoints
         tags: [Logs, Checkpoints, WAL]
@@ -1538,6 +1548,12 @@ sections:
         metric: activity.sessions_by_state
         tags: [Sessions]
         state: expanded
+      lock_wait_time_rate:
+        metric: locks.wait_time_rate
+        tags: [Locks, Waits]
+        state: collapsed
+        render:
+          empty_message: No completed long lock waits recorded in comparable intervals.
       wal_growth_rate:
         metric: wal.growth_rate
         tags: [WAL]

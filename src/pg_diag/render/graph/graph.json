@@ -4406,7 +4406,7 @@
       "id": "health.locks",
       "parent": "database_health",
       "label": "Locks and deadlocks",
-      "summary": "Blocked sessions, blocker chains, lock waits and deadlocks in the log.",
+      "summary": "Blocking chains, completed long waits by lock type, logged waits and deadlocks.",
       "evaluator": "locks",
       "bindings": [
         {
@@ -4420,6 +4420,18 @@
         {
           "id": "activity_locks.lock_modes",
           "role": "support"
+        },
+        {
+          "id": "activity_locks.lock_statistics",
+          "role": "fact"
+        },
+        {
+          "id": "snapshot_delta_workload.lock_waits_delta",
+          "role": "fact"
+        },
+        {
+          "id": "snapshot_charts_db.lock_wait_time_rate",
+          "role": "fact"
         },
         {
           "id": "server_log.lock_waits",
@@ -4461,6 +4473,16 @@
             "activity_locks.lock_modes"
           ],
           "evaluator": "blocking"
+        },
+        {
+          "id": "completed_waits",
+          "label": "Completed long lock waits",
+          "bindings": [
+            "activity_locks.lock_statistics",
+            "snapshot_delta_workload.lock_waits_delta",
+            "snapshot_charts_db.lock_wait_time_rate"
+          ],
+          "evaluator": "completed_waits"
         },
         {
           "id": "deadlocks",

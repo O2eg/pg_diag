@@ -853,7 +853,8 @@ Every cumulative-counter Delta item declares:
 
 - `requires_collection: window_endpoints`;
 - stable `key_refs`;
-- all applicable `epoch_refs`;
+- all applicable `epoch_refs`, including the contributing object reset markers
+  on PostgreSQL 19 and later for table, index and function counters;
 - bounded SQL selection before rows enter backend memory for high-cardinality
   sources;
 - deterministic source ordering and limit;
@@ -924,7 +925,7 @@ Severity evaluates raw typed values in canonical units.
 
 ## 17. Versioning And Source Safety
 
-- PostgreSQL 10 through 18 are the supported major versions for the current
+- PostgreSQL 10 through 19 are the supported major versions for the current
   content schema;
 - PostgreSQL variants expose the same logical meaning and canonical units even
   when physical columns differ.

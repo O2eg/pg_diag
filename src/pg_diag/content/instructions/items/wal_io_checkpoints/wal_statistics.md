@@ -3,6 +3,7 @@
 This instruction belongs to report item `wal_io_checkpoints.wal_statistics`. The item is backed by `wal.stat_wal` (SQL query).
 
 ## What this item shows
+- PostgreSQL 19 adds the actual bytes occupied by full-page images and their percentage of all WAL bytes since reset. The share is undefined when WAL bytes are zero. WAL compression can change the bytes per image.
 - Cluster-wide cumulative WAL records, full-page images, bytes, buffer-full events, average bytes/record, and reset age.
 - PostgreSQL 14-17 WAL write/sync counts and timing. PostgreSQL 18 moved WAL operation I/O to `pg_stat_io`, so those columns are not fabricated here.
 - Whether `track_wal_io_timing` is enabled for timing interpretation.

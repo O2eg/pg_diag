@@ -52,6 +52,22 @@ queries:
         min_pg_version: 140000
         sql_file: locks/lock_waits.sql
 
+  locks.lock_statistics:
+    title: Cumulative Lock Waits By Type
+    database_scope: all_databases
+    group: Activity & Locks
+    main_view: pg_stat_lock
+    description: Cluster-wide completed waits exceeding deadlock_timeout and fast path slot exhaustion since reset.
+    source: pg_diag
+    display: {default_sort: {column: wait_time_ms, direction: desc}}
+    collection: {default: once, supports: [once]}
+    requirements:
+      unsupported_versions_reason: pg_stat_lock requires PostgreSQL 19 or later.
+    variants:
+      - id: locks_lock_statistics_pg19
+        min_pg_version: 190000
+        sql_file: locks/lock_statistics_pg19.sql
+
   locks.blocking_lock_tree:
     title: Blocking Lock Tree
     database_scope: current_database

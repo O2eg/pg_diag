@@ -8,6 +8,7 @@ This instruction belongs to report item `overview.stat_reset_times`. The item is
 - `reset_status`, so an empty timestamp is explicit instead of looking like a rendering problem.
 - Separate rows for database-level, cluster-level, WAL, SLRU, I/O, recovery prefetch, and replication slot statistics when the PostgreSQL version exposes them.
 - SLRU rows are separate because `pg_stat_reset_slru(target)` can reset one SLRU area without resetting the others.
+- PostgreSQL 19 adds the cluster-wide reset time for all lock types in `pg_stat_lock`.
 
 ## What to watch
 - Very recent resets before interpreting cumulative counters in the report.

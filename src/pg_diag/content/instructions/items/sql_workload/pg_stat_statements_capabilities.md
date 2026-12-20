@@ -3,6 +3,7 @@
 This instruction belongs to report item `sql_workload.pg_stat_statements_capabilities`. The item is backed by `statements.pg_stat_statements_capabilities` (SQL query).
 
 ## What this item shows
+- On PostgreSQL 19, `plan_call_counters` checks both optional plan execution counters in the visible view. The server and extension can be upgraded independently. Version 1.13 of the extension introduced these columns. A false result leaves the other Top SQL measurements usable.
 - Package availability, extension installation/version/schema, and visibility of `pg_stat_statements` and `pg_stat_statements_info` in the connected database.
 - Server preload, built-in query-ID mode, statement tracking, planning, utility, persistence, entry-limit, and I/O-timing settings.
 - Whether the collection role can see query IDs/text for other roles and privileged configuration settings.

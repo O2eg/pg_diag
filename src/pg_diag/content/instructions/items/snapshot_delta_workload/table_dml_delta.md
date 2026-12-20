@@ -15,8 +15,8 @@ This instruction belongs to report item `snapshot_delta_workload.table_dml_delta
 - HOT updates are a subset of updates; compare their deltas rather than treating either counter as a percentage.
 
 ## Interval coverage
-- A database-wide `stats_reset` change invalidates comparable rows even if counters regrew above their starting values.
-- Single-table reset has no timestamp in these views. A decrease is detected, but a reset followed by growth above the start value remains a PostgreSQL observability limitation.
+- PostgreSQL 19+ checks the individual table reset time. Other tables remain comparable across a local reset.
+- Earlier versions check the database reset time and counter decreases. A local reset followed by rapid growth can escape detection.
 - OID identity survives renames; drop/recreate or bounded Top-200 churn appears as unmatched endpoints.
 
 ## Common fault causes

@@ -5,6 +5,7 @@ This instruction belongs to report item `replication.subscription_table_sync`. T
 ## What this item shows
 - Every table of every logical subscription in the connected database with its synchronization `state` (`initialize`, `data copy`, `finished copy`, `synchronized`, `ready`), the synchronized LSN, and whether a synchronization worker is currently running for it.
 - Per-subscription counts of sampled tables, ready tables, and tables that are not ready, plus whether the apply worker is running.
+- PostgreSQL 19+ counts tables only. A sequence worker or parallel apply worker cannot stand in for the main apply process.
 - Names come from `pg_stat_subscription`, so the item works without superuser access on every supported version.
 
 ## What to watch

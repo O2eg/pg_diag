@@ -545,4 +545,8 @@ queries:
             reason: publish_via_partition_root exists only on PostgreSQL 13 and newer
       - id: roles_publication_ownership_pg13_plus
         min_pg_version: 130000
+        max_pg_version: 189999
         sql_file: roles/publication_ownership_pg13_plus.sql
+      - id: roles_publication_ownership_pg19_plus
+        min_pg_version: 190000
+        sql_file: roles/publication_ownership_pg19.sql

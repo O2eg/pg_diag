@@ -109,6 +109,16 @@ capabilities as (
     end
   union all
   select
+    'plan_call_counters',
+    (count(*) = 2)::text,
+    'pg_attribute'
+  from pg_catalog.pg_attribute
+  where attrelid = to_regclass('pg_stat_statements')
+    and attnum > 0 and not attisdropped
+    and attname in ('generic_plan_calls', 'custom_plan_calls')
+  having current_setting('server_version_num')::int >= 190000
+  union all
+  select
     'required_view_columns',
     (
       to_regclass('pg_stat_statements') is not null
@@ -261,6 +271,8 @@ select
       then 'the extension view is unavailable in the current database or pg_diag search path'
     when capability = 'info_view_available' and value not in ('true', 'not_applicable')
       then 'the extension view is unavailable in the current database or pg_diag search path'
+    when capability = 'plan_call_counters' and value <> 'true'
+      then 'optional plan usage counters require pg_stat_statements 1.13 or later'
     when capability = 'required_view_columns' and value <> 'true'
       then 'required columns are unavailable; install or update the extension as indicated by the other capability rows'
     when capability = 'preloaded' and value = '<hidden>'

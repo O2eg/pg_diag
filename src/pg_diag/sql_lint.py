@@ -19,6 +19,7 @@ BANNED_STATEMENTS = {
     "vacuum",
     "analyze",
     "reindex",
+    "repack",
     "cluster",
     "grant",
     "revoke",

@@ -13,6 +13,7 @@ import sys
 import time
 import uuid
 
+import asyncpg
 import asyncssh
 import pytest
 
@@ -26,7 +27,7 @@ from pg_diag.versioning import select_query_variant
 ENABLE_ENV = "PG_DIAG_DOCKER_INTEGRATION"
 VERSIONS_ENV = "PG_DIAG_DOCKER_VERSIONS"
 TRUE_VALUES = {"1", "true", "yes", "on"}
-SUPPORTED_MAJORS = (10, 11, 12, 13, 14, 15, 16, 17, 18)
+SUPPORTED_MAJORS = (10, 11, 12, 13, 14, 15, 16, 17, 18, 19)
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONTENT_PATH = REPO_ROOT / "src" / "pg_diag" / "content"
 DOCKER_CONTEXT = Path(__file__).resolve().parent / "docker"
@@ -47,7 +48,7 @@ def configured_postgres_majors() -> tuple[int, ...]:
     unsupported = sorted(set(majors).difference(SUPPORTED_MAJORS))
     if unsupported:
         raise ValueError(
-            f"{VERSIONS_ENV} supports only PostgreSQL 10-18; unknown: "
+            f"{VERSIONS_ENV} supports only PostgreSQL 10-19; unknown: "
             + ", ".join(str(version) for version in unsupported)
         )
     if len(set(majors)) != len(majors):
@@ -110,7 +111,11 @@ def wait_for_postgres(container_name: str) -> None:
                 "docker",
                 "exec",
                 container_name,
+                # The entrypoint also starts a socket-only server during initdb.
+                # Wait until the final server accepts TCP before creating extensions.
                 "pg_isready",
+                "-h",
+                "127.0.0.1",
                 "-U",
                 "postgres",
                 "-d",
@@ -326,6 +331,8 @@ def prepared_postgres(
         "run",
         "--name",
         container_name,
+        "--network",
+        container_name,
         "--init",
         "--shm-size",
         "256m",
@@ -345,8 +352,11 @@ def prepared_postgres(
     ]
     if major >= 14:
         postgres_options.extend(["-c", "compute_query_id=on"])
-    run(postgres_options, timeout=120)
+    # Isolate the fixture so other containers cannot take the pinned SSH
+    # address while PostgreSQL is restarting.
+    run(["docker", "network", "create", "--internal", container_name])
     try:
+        run(postgres_options, timeout=120)
         wait_for_postgres(container_name)
         prepare_postgres_extensions(container_name)
         run(
@@ -379,7 +389,8 @@ def prepared_postgres(
             ssh_known_hosts=known_hosts,
         )
     finally:
-        run(["docker", "rm", "--force", container_name], timeout=60, check=False)
+        run(["docker", "rm", "--force", "--volumes", container_name], timeout=60, check=False)
+        run(["docker", "network", "rm", container_name], timeout=60)
 
 
 def start_pgbench_load(cluster: PreparedPostgres) -> None:
@@ -601,7 +612,11 @@ def test_security_checks_include_unanalyzed_tables(
 
 
 def test_table_scan_delta_keeps_tables_without_indexes(prepared_postgres: PreparedPostgres) -> None:
-    query = (CONTENT_PATH / "queries/metrics/objects_table_scan_delta.sql").read_text().rstrip(";\n")
+    content = load_content(CONTENT_PATH)
+    metric = content.metrics["objects.table_scan_delta"]
+    source = content.queries[metric["source_query"]]
+    variant = select_query_variant(source["title"], source, prepared_postgres.major * 10000).variant
+    query = (CONTENT_PATH / "queries" / variant["sql_file"]).read_text().rstrip(";\n")
     sql = f"""
         begin;
         create table diag_scan_review(id integer);
@@ -611,10 +626,7 @@ def test_table_scan_delta_keeps_tables_without_indexes(prepared_postgres: Prepar
     [row] = _psql_json_values(prepared_postgres.container_name, sql)
     assert row["idx_scan"] == 0
     assert row["idx_tup_fetch"] == 0
-    content = load_content(CONTENT_PATH)
-    metric = content.metrics["objects.table_scan_delta"]
-    source = content.queries[metric["source_query"]]
-    semantics = select_query_variant(source["title"], source, prepared_postgres.major * 10000).variant["semantic_columns"]
+    semantics = variant["semantic_columns"]
     result = build_table_result(metric, [
         {"timestamp": "2026-09-05T00:00:00Z", "rows": [{**row, "snapshot_time": "2026-09-05T00:00:00Z"}]},
         {"timestamp": "2026-09-05T00:00:10Z", "rows": [{
@@ -698,6 +710,8 @@ def test_remote_one_shot_runs_all_applicable_items(
     }
     if prepared_postgres.major >= 13:
         required_items.add("sql_workload.top_sql_by_wal")
+    if prepared_postgres.major >= 19:
+        required_items.add("activity_locks.lock_statistics")
     assert_items_ran(artifact, required_items)
 
 
@@ -744,4 +758,320 @@ def test_remote_snapshots_runs_all_items_and_collection_scopes(
         )
     if prepared_postgres.major >= 17:
         required_items.add("snapshot_charts_db.restartpoint_events")
+    if prepared_postgres.major >= 19:
+        required_items.update({
+            "activity_locks.lock_statistics",
+            "snapshot_delta_workload.lock_waits_delta",
+            "snapshot_charts_db.lock_wait_time_rate",
+        })
+    if prepared_postgres.major >= 14:
+        wal = artifact["items"]["snapshot_delta_workload.wal_activity_delta"]["result"]
+        unsupported = wal.get("column_statuses", {})
+        assert ("wal_fpi_pct" in unsupported) == (prepared_postgres.major < 19)
+        assert any(c["name"] == "wal_fpi_pct" for c in wal["columns"])
     assert_items_ran(artifact, required_items)
+
+
+def _selected_sql(content, query_id: str, major: int) -> str:
+    variant = select_query_variant(query_id, content.queries[query_id], major * 10000).variant
+    return (CONTENT_PATH / "queries" / variant["sql_file"]).read_text(encoding="utf-8").rstrip(";\n")
+
+
+def test_pg19_reset_is_local_even_when_the_counter_regrows(prepared_postgres: PreparedPostgres) -> None:
+    if prepared_postgres.major < 19:
+        pytest.skip("object reset timestamps require PostgreSQL 19+")
+    content = load_content(CONTENT_PATH)
+    query = _selected_sql(content, "metrics.objects_table_dml_delta", prepared_postgres.major)
+    scan = _selected_sql(content, "metrics.objects_table_scan_delta", prepared_postgres.major)
+    read = f"select jsonb_agg(q order by relname) from ({query}) q where relname in ('diag_a', 'diag_b');"
+    index_epoch = f"select to_json(counter_epoch) from ({scan}) q where relname = 'diag_a';"
+    before, after, index_before, index_after, global_reset = _psql_json_values(
+        prepared_postgres.container_name,
+        f"""
+        create table diag_a(id integer primary key);
+        create table diag_b(id integer);
+        insert into diag_a select generate_series(1,100);
+        insert into diag_b values (1);
+        do $$begin perform pg_stat_force_next_flush(); end$$;
+        {read}
+        do $$begin perform pg_stat_reset_single_table_counters('diag_a'::regclass); end$$;
+        insert into diag_a select generate_series(101,300);
+        insert into diag_b values (2);
+        do $$begin perform pg_stat_force_next_flush(); end$$;
+        {read}
+        {index_epoch}
+        do $$begin perform pg_stat_reset_single_table_counters('diag_a_pkey'::regclass); end$$;
+        {index_epoch}
+        do $$begin perform pg_stat_reset(); end$$;
+        {read}
+        drop table diag_a, diag_b;
+        """,
+    )
+    assert [r["n_tup_ins"] for r in before] == [100, 1]
+    assert [r["n_tup_ins"] for r in after] == [200, 2]
+    assert index_before != index_after
+    assert all(a["counter_epoch"] != b["counter_epoch"] for a, b in zip(after, global_reset))
+    metric = content.metrics["objects.table_dml_delta"]
+    source = content.queries[metric["source_query"]]
+    variant = select_query_variant(metric["source_query"], source, prepared_postgres.major * 10000).variant
+    result = build_table_result(metric, [
+        {"timestamp": rows[0]["snapshot_time"], "rows": rows} for rows in (before, after)
+    ], variant["semantic_columns"])
+    assert result["interval_coverage"]["invalid"] == 1
+    assert result["interval_coverage"]["comparable"] == 1
+    assert len(result["rows"]) == 1 and "diag_b" in result["rows"][0]
+
+
+def test_pg19_logical_replication(prepared_postgres: PreparedPostgres) -> None:
+    cluster = prepared_postgres
+    if cluster.major < 19:
+        pytest.skip("publication exclusions and sequence synchronization require PostgreSQL 19+")
+    content = load_content(CONTENT_PATH)
+
+    async def verify() -> None:
+        options = dict(host=cluster.host, user=cluster.user, password=cluster.password)
+        pub = await asyncpg.connect(database=cluster.database, **options)
+        sub = None
+
+        async def collect(conn, query_id):
+            return await conn.fetch(_selected_sql(content, query_id, cluster.major))
+
+        try:
+            [version] = await collect(pub, "cluster.version_eol_status")
+            if cluster.major == 19:
+                assert str(version["eol_date"]) == "2031-11-19"
+            await pub.execute("create database diag_subscriber")
+            sub = await asyncpg.connect(database="diag_subscriber", **options)
+            await pub.execute("""
+                create table diag_skip(id int);
+                create table diag_root(id int) partition by range(id);
+                create table diag_leaf partition of diag_root default;
+                create table diag_visible(id int);
+                create publication diag_except for all tables except (table diag_skip, diag_root);
+                create table diag_data(id serial primary key);
+                create publication diag_table for table diag_data;
+                create publication diag_seq for all sequences;
+            """)
+            identity = await collect(pub, "replication.publication_replica_identity")
+            names = {row["table_name"] for row in identity if row["publication_name"] == "diag_except"}
+            assert "diag_visible" in names and not names.intersection({"diag_skip", "diag_leaf"})
+            owners = {r["publication_name"]: r for r in await collect(pub, "roles.publication_ownership")}
+            assert owners["diag_except"]["sampled_table_count"] == 0
+            assert owners["diag_except"]["sampled_excluded_table_count"] == 2
+            assert owners["diag_seq"]["all_sequences"] is True
+            assert await pub.fetchval("show wal_level") == "replica"
+            # Pre-create the slot when publisher and subscriber share a cluster.
+            await pub.execute("select pg_create_logical_replication_slot('diag_slot', 'pgoutput')")
+            await sub.execute("create table diag_data(id serial primary key)")
+            await sub.execute("""
+                create subscription diag_sub connection 'host=/var/run/postgresql user=postgres dbname=postgres'
+                publication diag_table, diag_seq with (create_slot=false, slot_name='diag_slot')
+            """)
+            await pub.execute("insert into diag_data default values")
+            for _ in range(150):
+                if (await sub.fetchval("select count(*) from pg_subscription_rel where srsubstate='r'") == 2
+                        and await sub.fetchval("select count(*) from diag_data") == 1):
+                    break
+                await asyncio.sleep(.1)
+            else:
+                pytest.fail("table and sequence did not synchronize")
+            [sync] = await collect(sub, "replication.subscription_table_sync")
+            assert sync["sampled_ready_tables"] == 1 and sync["table_name"] == "diag_data"
+            assert sync["apply_worker_running"]
+            cap = {row["resource"]: row for row in await collect(pub, "replication.capacity")}
+            assert cap["wal_level"]["risk_level"] == "ok"
+            assert "effective_wal_level=logical" in cap["wal_level"]["detail"]
+            for query_id in ("replication.subscription_workers", "metrics.subscription_errors_delta"):
+                assert not await collect(pub, query_id)
+                rows = await collect(sub, query_id)
+                assert rows and all(r["datname"] == "diag_subscriber" and r["sync_error_count"] == 0 for r in rows)
+            # Force an initial-copy error without breaking the existing table.
+            await pub.execute("""
+                create table diag_bad(id int primary key);
+                insert into diag_bad values (1);
+                alter publication diag_table add table diag_bad;
+            """)
+            await sub.execute("create table diag_bad(id int primary key); insert into diag_bad values (1)")
+            await sub.execute("alter subscription diag_sub refresh publication")
+            for _ in range(150):
+                if await sub.fetchval("select sync_table_error_count from pg_stat_subscription_stats") > 0:
+                    break
+                await asyncio.sleep(.1)
+            await sub.execute("alter subscription diag_sub disable")
+            workers = await collect(sub, "replication.subscription_workers")
+            [delta] = await collect(sub, "metrics.subscription_errors_delta")
+            assert workers[0]["sync_table_error_count"] > 0
+            assert workers[0]["sync_seq_error_count"] == 0
+            assert workers[0]["sync_error_count"] == workers[0]["sync_table_error_count"]
+            assert delta["sync_error_count"] == workers[0]["sync_error_count"]
+        finally:
+            if sub is not None:
+                try:
+                    await sub.execute("drop subscription if exists diag_sub")
+                finally:
+                    await sub.close()
+            await pub.execute("drop database if exists diag_subscriber")
+            await pub.execute("""
+                drop publication if exists diag_except, diag_table, diag_seq;
+                drop table if exists diag_skip, diag_root, diag_visible, diag_data, diag_bad;
+                select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name='diag_slot';
+            """)
+            await pub.close()
+
+    asyncio.run(verify())
+
+
+def test_pg19_concurrent_repack_uses_separate_slot_capacity(prepared_postgres: PreparedPostgres) -> None:
+    cluster = prepared_postgres
+    if cluster.major < 19:
+        pytest.skip("REPACK requires PostgreSQL 19+")
+    content = load_content(CONTENT_PATH)
+
+    async def verify() -> None:
+        options = dict(host=cluster.host, user=cluster.user, password=cluster.password, database=cluster.database)
+        observer = await asyncpg.connect(**options)
+        worker = await asyncpg.connect(**options)
+        try:
+            await observer.execute("""
+                create table diag_repack(id int primary key);
+                insert into diag_repack values (1);
+                create function diag_pause(int) returns int language plpgsql immutable as $$
+                begin
+                  perform pg_advisory_xact_lock(931928);
+                  return $1;
+                end$$;
+                create index diag_pause_idx on diag_repack(diag_pause(id));
+            """)
+            # Pause the index rebuild at a known point without relying on table size.
+            await observer.execute("select pg_advisory_lock(931928)")
+            task = asyncio.create_task(worker.execute("repack (concurrently) diag_repack", timeout=30))
+            try:
+                for _ in range(100):
+                    if task.done() or await observer.fetchval(
+                        "select exists(select from pg_locks where pid=$1 and not granted and locktype='advisory')",
+                        worker.get_server_pid(),
+                    ):
+                        break
+                    await asyncio.sleep(.1)
+                progress = await observer.fetch(_selected_sql(content, "progress.cluster", cluster.major))
+                assert any(row["command"] == "REPACK" and row["relation"] == "diag_repack" for row in progress)
+                cap = await observer.fetch(_selected_sql(content, "replication.capacity", cluster.major))
+                used = {r["resource"]: r["used_value"] for r in cap}
+                assert used["replication_slots"] == 0
+                assert used["repack_replication_slots"] == 1
+            finally:
+                await observer.execute("select pg_advisory_unlock(931928)")
+                await task
+        finally:
+            await worker.close()
+            await observer.execute("drop table if exists diag_repack; drop function if exists diag_pause(int)")
+            await observer.close()
+
+    asyncio.run(verify())
+
+
+def test_pg19_monitoring_sources(prepared_postgres: PreparedPostgres) -> None:
+    cluster = prepared_postgres
+    if cluster.major < 19:
+        pytest.skip("server vacuum scores, FPI bytes and lock statistics require PostgreSQL 19")
+    content = load_content(CONTENT_PATH)
+
+    async def verify() -> None:
+        options = dict(host=cluster.host, user=cluster.user, password=cluster.password)
+        db = await asyncpg.connect(database=cluster.database, **options)
+        try:
+            await db.execute("create database diag_pg19_sources")
+        finally:
+            await db.close()
+        db = await asyncpg.connect(database="diag_pg19_sources", **options)
+        blocker = await asyncpg.connect(database="diag_pg19_sources", **options)
+
+        def sql(query_id: str) -> str:
+            return _selected_sql(content, query_id, cluster.major)
+
+        try:
+            await db.execute("""
+                create extension pg_stat_statements version '1.12';
+                create table diag_analyze(i integer) with (autovacuum_analyze_threshold=1);
+                insert into diag_analyze values (1),(2),(3);
+                create table diag_disabled(i integer)
+                  with (autovacuum_enabled=false, autovacuum_vacuum_insert_threshold=1);
+                insert into diag_disabled values (1),(2),(3);
+                select pg_stat_force_next_flush();
+            """)
+            queue = {r["relname"]: r for r in await db.fetch(sql("vacuum.autovacuum_queue"))}
+            analyze = queue["diag_analyze"]
+            assert analyze["do_analyze"] and not analyze["do_vacuum"]
+            assert analyze["score"] == analyze["analyze_score"] == 3
+            assert analyze["pg_diag_internal_severity"] == "ok"
+            assert not queue["diag_disabled"]["do_vacuum"]
+            assert queue["diag_disabled"]["pg_diag_internal_severity"] == "ok"
+
+            await db.execute("checkpoint")
+            before = await db.fetchrow(sql("wal.stat_wal"))
+            await db.execute("update diag_analyze set i = i+1; select pg_stat_force_next_flush()")
+            after = await db.fetchrow(sql("wal.stat_wal"))
+            assert 0 < after["wal_fpi_bytes"] - before["wal_fpi_bytes"] <= (
+                after["wal_bytes"] - before["wal_bytes"]
+            )
+            assert float(after["wal_fpi_pct"]) == pytest.approx(
+                float(100 * after["wal_fpi_bytes"] / after["wal_bytes"])
+            )
+
+            await db.execute("set deadlock_timeout = '10ms'")
+            lock = f"select * from ({sql('locks.lock_statistics')}) q where locktype = 'advisory'"
+            original = await db.fetchrow(lock)
+            await blocker.execute("select pg_advisory_lock(1933)")
+            waiting = asyncio.create_task(db.execute("select pg_advisory_lock(1933)"))
+            try:
+                for _ in range(100):
+                    if await blocker.fetchval(
+                        "select exists(select from pg_locks where pid=$1 and not granted)",
+                        db.get_server_pid(),
+                    ):
+                        break
+                    await asyncio.sleep(0.01)
+                await asyncio.sleep(0.05)
+            finally:
+                await blocker.execute("select pg_advisory_unlock(1933)")
+                await asyncio.wait_for(waiting, timeout=5)
+            await db.execute("select pg_stat_force_next_flush()")
+            observed = await db.fetchrow(lock)
+            assert observed["waits"] == original["waits"] + 1
+            assert observed["wait_time_ms"] - original["wait_time_ms"] >= 10
+
+            capabilities = sql("statements.pg_stat_statements_capabilities")
+            top = sql("statements.top_by_total_time")
+            delta = sql("metrics.statements_total_time_delta")
+            assert await db.fetchval(
+                f"select value from ({capabilities}) q where capability='plan_call_counters'"
+            ) == "false"
+            for query in (top, delta):
+                row = await db.fetchrow(query)
+                assert row["calls"] > 0
+                assert row["generic_plan_calls"] is row["custom_plan_calls"] is None
+            await db.execute("""
+                alter extension pg_stat_statements update;
+                set pg_stat_statements.track_planning=off;
+                prepare diag_plan(int) as select count(*) from diag_analyze where i > $1;
+                set plan_cache_mode=force_generic_plan;
+                execute diag_plan(0);
+                execute diag_plan(1);
+                set plan_cache_mode=force_custom_plan;
+                execute diag_plan(2);
+            """)
+            assert await db.fetchval(
+                f"select value from ({capabilities}) q where capability='plan_call_counters'"
+            ) == "true"
+            plan = await db.fetchrow(f"select * from ({top}) q where query ilike 'prepare diag_plan%'")
+            assert plan["generic_plan_calls"] == 2 and plan["custom_plan_calls"] == 1
+            assert float(plan["generic_plan_pct"]) == pytest.approx(200 / 3)
+            endpoint = await db.fetchrow(
+                f"select * from ({delta}) q where query_id=$1", plan["query_id"]
+            )
+            assert endpoint["generic_plan_calls"] == 2 and endpoint["custom_plan_calls"] == 1
+        finally:
+            await blocker.close()
+            await db.close()
+
+    asyncio.run(verify())

@@ -25,10 +25,12 @@ pytestmark = pytest.mark.skipif(os.environ.get('PG_DIAG_SERVICE_INTEGRATION') !=
 
 
 @pytest.fixture
-def local_postgres(service_files):
+def local_postgres(service_files, monkeypatch):
     binary = Path(os.environ.get('PG_DIAG_SERVICE_PG_BIN', '/usr/lib/postgresql/18/bin'))
     if not binary.joinpath('initdb').is_file():
         pytest.skip('Set PG_DIAG_SERVICE_PG_BIN to a PostgreSQL bin directory')
+    # Host items discover pg_config through PATH, independently of pg_ctl.
+    monkeypatch.setenv('PATH', str(binary), prepend=os.pathsep)
     base = service_files.path.parent
     data = base / 'cluster'
     subprocess.run([str(binary / 'initdb'), '-D', str(data), '-U', 'diag_test', '-A', 'trust',
@@ -357,6 +359,17 @@ while True: r.tick(); time.sleep(.1)
 
 def test_real_full_report_and_other_cli_modes(local_postgres):
     import tarfile
+    import asyncpg
+
+    async def prepare_full_report():
+        conn = await asyncpg.connect(**local_postgres.database)
+        try:
+            # Buffer-cache items intentionally fail when their extension is missing.
+            await conn.execute("create extension pg_buffercache")
+        finally:
+            await conn.close()
+
+    asyncio.run(prepare_full_report())
     cfg = read_yaml(local_postgres.automation_file.read_text())
     runtime = Runtime(local_postgres, 'web')
     runtime.start()
@@ -382,7 +395,10 @@ def test_real_full_report_and_other_cli_modes(local_postgres):
             assert not manifest['missing_outputs']
             with tarfile.open(archive) as source:
                 artifact = json.load(source.extractfile('report.json'))
-            assert artifact['items']
+            errors = {key: item.get('reason') for key, item in artifact['items'].items()
+                      if item['collection_status'] == 'error'}
+            assert not errors, errors
+            assert job['result'] == 'success', job
             assert any(item.get('result') for item in artifact['items'].values())
             print(f"{profile_id}: {job['result']}, {len(artifact['items'])} items, {archive.stat().st_size} compressed bytes")
     finally:

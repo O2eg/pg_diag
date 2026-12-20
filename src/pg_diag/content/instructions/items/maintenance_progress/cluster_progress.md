@@ -1,9 +1,10 @@
-# Cluster Progress
+# CLUSTER, VACUUM FULL and REPACK Progress
 
 This instruction belongs to report item `maintenance_progress.cluster_progress`. The item is backed by `progress.cluster` (SQL query).
 
 ## What this item shows
-- A one-time, current-database snapshot of CLUSTER and VACUUM FULL operations visible when the report starts.
+- A one-time, current-database snapshot of CLUSTER, VACUUM FULL and PostgreSQL 19+ REPACK operations visible when the report starts.
+- PostgreSQL 19+ uses `pg_stat_progress_repack` to preserve the actual command. Written tuples include inserts and updates.
 - Command, table/index OIDs and names, state/wait, rewrite phase, scanned blocks/bytes, tuples, rebuilt indexes, and full command age.
 - The index is null/zero when VACUUM FULL or a non-index scan does not use a clustering index.
 
@@ -26,4 +27,4 @@ This instruction belongs to report item `maintenance_progress.cluster_progress`.
 - Verify command owner, expected maintenance window, blocking sessions, and free disk space before intervention.
 - Compare later captures by PID/relation and phase; do not extrapolate completion time from one phase percentage.
 - Remember VACUUM FULL is reported here, not in Vacuum Progress.
-- Empty means no visible current-database CLUSTER or VACUUM FULL was active at capture time.
+- Empty means no visible current-database CLUSTER, VACUUM FULL or REPACK was active at capture time.

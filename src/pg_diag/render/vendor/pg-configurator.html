@@ -1315,12 +1315,12 @@ body {
 
 <script type="application/json" id="pgc-rules">{
   "generator": "tools/export_web_data.py",
-  "package_version": "0.11.1",
+  "package_version": "0.13.0",
   "payload": {
     "counts": {
-      "deprecated_sentinels": 3,
-      "distinct_expressions": 86,
-      "rule_entries": 303
+      "deprecated_sentinels": 7,
+      "distinct_expressions": 90,
+      "rule_entries": 319
     },
     "deprecated_sentinel": "deprecated",
     "enums": {
@@ -1440,6 +1440,7 @@ body {
         "autovacuum_analyze_scale_factor",
         "autovacuum_cost_delay_ms",
         "autovacuum_cost_limit",
+        "autovacuum_max_parallel_workers",
         "autovacuum_naptime",
         "autovacuum_vacuum_scale_factor",
         "autovacuum_work_mem_bytes",
@@ -1469,6 +1470,8 @@ body {
         "int",
         "io_combine_limit_bytes",
         "io_max_combine_limit_bytes",
+        "io_max_workers",
+        "io_min_workers",
         "io_workers",
         "jit",
         "jit_above_cost",
@@ -1515,6 +1518,7 @@ body {
         "profile_1c_statistics_target",
         "profile_backend_statistics_target",
         "random_page_cost",
+        "replica_outage_tolerance",
         "replication_enabled",
         "replication_mode",
         "replication_network_timeout",
@@ -1558,23 +1562,6 @@ body {
         "t": "IfExp",
         "test": {
           "id": "replication_enabled",
-          "t": "Name"
-        }
-      },
-      "'1d' if replication_slot_budget else '0'": {
-        "body": {
-          "k": "str",
-          "t": "Const",
-          "v": "1d"
-        },
-        "orelse": {
-          "k": "str",
-          "t": "Const",
-          "v": "0"
-        },
-        "t": "IfExp",
-        "test": {
-          "id": "replication_slot_budget",
           "t": "Name"
         }
       },
@@ -1733,6 +1720,10 @@ body {
       },
       "autovacuum_cost_limit": {
         "id": "autovacuum_cost_limit",
+        "t": "Name"
+      },
+      "autovacuum_max_parallel_workers": {
+        "id": "autovacuum_max_parallel_workers",
         "t": "Name"
       },
       "autovacuum_naptime": {
@@ -1926,6 +1917,14 @@ body {
         "id": "io_max_combine_limit_bytes",
         "t": "Name"
       },
+      "io_max_workers": {
+        "id": "io_max_workers",
+        "t": "Name"
+      },
+      "io_min_workers": {
+        "id": "io_min_workers",
+        "t": "Name"
+      },
       "io_workers": {
         "id": "io_workers",
         "t": "Name"
@@ -2031,6 +2030,37 @@ body {
         "keywords": [],
         "t": "Call"
       },
+      "max(10, replication_slot_budget) if logical_worker_budget else 10": {
+        "body": {
+          "args": [
+            {
+              "k": "int",
+              "t": "Const",
+              "v": 10
+            },
+            {
+              "id": "replication_slot_budget",
+              "t": "Name"
+            }
+          ],
+          "func": {
+            "id": "max",
+            "t": "Name"
+          },
+          "keywords": [],
+          "t": "Call"
+        },
+        "orelse": {
+          "k": "int",
+          "t": "Const",
+          "v": 10
+        },
+        "t": "IfExp",
+        "test": {
+          "id": "logical_worker_budget",
+          "t": "Name"
+        }
+      },
       "max(3, min(10, int(connection_lock_target * 0.03)))": {
         "args": [
           {
@@ -2083,6 +2113,46 @@ body {
         },
         "keywords": [],
         "t": "Call"
+      },
+      "max(86400, replica_outage_tolerance + 3600) if replication_slot_budget else 0": {
+        "body": {
+          "args": [
+            {
+              "k": "int",
+              "t": "Const",
+              "v": 86400
+            },
+            {
+              "left": {
+                "id": "replica_outage_tolerance",
+                "t": "Name"
+              },
+              "op": "Add",
+              "right": {
+                "k": "int",
+                "t": "Const",
+                "v": 3600
+              },
+              "t": "BinOp"
+            }
+          ],
+          "func": {
+            "id": "max",
+            "t": "Name"
+          },
+          "keywords": [],
+          "t": "Call"
+        },
+        "orelse": {
+          "k": "int",
+          "t": "Const",
+          "v": 0
+        },
+        "t": "IfExp",
+        "test": {
+          "id": "replication_slot_budget",
+          "t": "Name"
+        }
       },
       "max_connections_value": {
         "id": "max_connections_value",
@@ -2296,7 +2366,8 @@ body {
             "15",
             "16",
             "17",
-            "18"
+            "18",
+            "19"
           ]
         },
         "online_analyze": {
@@ -2312,7 +2383,8 @@ body {
             "15",
             "16",
             "17",
-            "18"
+            "18",
+            "19"
           ]
         },
         "pg_stat_statements": {
@@ -2328,7 +2400,8 @@ body {
             "15",
             "16",
             "17",
-            "18"
+            "18",
+            "19"
           ]
         },
         "pg_store_plans": {
@@ -2344,7 +2417,8 @@ body {
             "15",
             "16",
             "17",
-            "18"
+            "18",
+            "19"
           ]
         },
         "plantuner": {
@@ -2360,7 +2434,8 @@ body {
             "15",
             "16",
             "17",
-            "18"
+            "18",
+            "19"
           ]
         }
       }
@@ -2375,8 +2450,150 @@ body {
       "15",
       "16",
       "17",
-      "18"
+      "18",
+      "19"
     ],
+    "policy": {
+      "eol_dates": {
+        "10": "2022-11-10",
+        "11": "2023-11-09",
+        "12": "2024-11-21",
+        "13": "2025-11-13",
+        "14": "2026-11-12",
+        "15": "2027-11-11",
+        "16": "2028-11-09",
+        "17": "2029-11-08",
+        "18": "2030-11-14",
+        "19": "2031-11-19",
+        "9.6": "2021-11-11"
+      },
+      "memory_limits": {
+        "client_mem_part": 0.4,
+        "maintenance_mem_part": 0.4,
+        "shared_buffers_part": 0.8
+      },
+      "memory_total_limit": 0.85,
+      "quorum_error": "synchronous_standby_names requires more standbys than the declared topology, candidate names or max_wal_senders allow",
+      "standby_error": "Invalid synchronous_standby_names: expected a list of names or a positive count followed by (names)",
+      "standby_token": "[ \\t\\f\\v]+|\"(?:[^\"]|\"\")*\"|(?:[A-Za-z_]|[^\\x00-\\x7f])(?:[A-Za-z_0-9$]|[^\\x00-\\x7f])*|[0-9]+|[*,()]|.",
+      "support_horizon": "2026-09-03",
+      "worker_error": "logical_subscription_count leaves insufficient worker capacity for apply, synchronization and parallel workers",
+      "worker_limit": 64,
+      "workloads": {
+        "financial": {
+          "auto_explain_log_min_duration": "5s",
+          "auto_explain_sample_rate": 0.01,
+          "autovacuum_analyze_scale_factor": 0.01,
+          "autovacuum_naptime": "30s",
+          "autovacuum_vacuum_scale_factor": 0.02,
+          "checkpoint_timeout": "5min",
+          "desired_tcp_keepalives_count": 6,
+          "duty_io_cap": 4,
+          "duty_work_mem_cap_bytes": 16777216,
+          "idle_in_transaction_session_timeout": "5min",
+          "idle_session_timeout": "4h",
+          "lock_timeout": "5s",
+          "log_statement_sample_rate": 0.001,
+          "log_transaction_sample_rate": 0.0001,
+          "max_standby_streaming_delay": "30s",
+          "min_parallel_index_scan_size": "2MB",
+          "min_parallel_table_scan_size": "32MB",
+          "parallel_setup_cost": 2000,
+          "parallel_tuple_cost": 0.15,
+          "replication_network_timeout": "60s",
+          "statement_timeout": "5min",
+          "statistics_duty_base": 500,
+          "statistics_duty_cap": 1000,
+          "tcp_keepalives_idle_seconds": 60,
+          "tcp_keepalives_interval_seconds": 10,
+          "transaction_timeout": "30min"
+        },
+        "mixed": {
+          "auto_explain_log_min_duration": "10s",
+          "auto_explain_sample_rate": 0.02,
+          "autovacuum_analyze_scale_factor": 0.01,
+          "autovacuum_naptime": "30s",
+          "autovacuum_vacuum_scale_factor": 0.02,
+          "checkpoint_timeout": "15min",
+          "desired_tcp_keepalives_count": 4,
+          "duty_io_cap": 8,
+          "duty_work_mem_cap_bytes": 67108864,
+          "idle_in_transaction_session_timeout": "15min",
+          "idle_session_timeout": "8h",
+          "lock_timeout": "15s",
+          "log_statement_sample_rate": 0.005,
+          "log_transaction_sample_rate": 0.0005,
+          "max_standby_streaming_delay": "60s",
+          "min_parallel_index_scan_size": "512kB",
+          "min_parallel_table_scan_size": "8MB",
+          "parallel_setup_cost": 1000,
+          "parallel_tuple_cost": 0.1,
+          "replication_network_timeout": "120s",
+          "statement_timeout": "30min",
+          "statistics_duty_base": 1000,
+          "statistics_duty_cap": 5000,
+          "tcp_keepalives_idle_seconds": 120,
+          "tcp_keepalives_interval_seconds": 30,
+          "transaction_timeout": "2h"
+        },
+        "oltp": {
+          "auto_explain_log_min_duration": "8s",
+          "auto_explain_sample_rate": 0.015,
+          "autovacuum_analyze_scale_factor": 0.0075,
+          "autovacuum_naptime": "20s",
+          "autovacuum_vacuum_scale_factor": 0.015,
+          "checkpoint_timeout": "10min",
+          "desired_tcp_keepalives_count": 6,
+          "duty_io_cap": 8,
+          "duty_work_mem_cap_bytes": 33554432,
+          "idle_in_transaction_session_timeout": "10min",
+          "idle_session_timeout": "6h",
+          "lock_timeout": "10s",
+          "log_statement_sample_rate": 0.0025,
+          "log_transaction_sample_rate": 0.00025,
+          "max_standby_streaming_delay": "45s",
+          "min_parallel_index_scan_size": "1MB",
+          "min_parallel_table_scan_size": "16MB",
+          "parallel_setup_cost": 1500,
+          "parallel_tuple_cost": 0.12,
+          "replication_network_timeout": "90s",
+          "statement_timeout": "15min",
+          "statistics_duty_base": 500,
+          "statistics_duty_cap": 2500,
+          "tcp_keepalives_idle_seconds": 90,
+          "tcp_keepalives_interval_seconds": 15,
+          "transaction_timeout": "1h"
+        },
+        "statistic": {
+          "auto_explain_log_min_duration": "30s",
+          "auto_explain_sample_rate": 0.05,
+          "autovacuum_analyze_scale_factor": 0.01,
+          "autovacuum_naptime": "30s",
+          "autovacuum_vacuum_scale_factor": 0.02,
+          "checkpoint_timeout": "30min",
+          "desired_tcp_keepalives_count": 3,
+          "duty_io_cap": 16,
+          "duty_work_mem_cap_bytes": 268435456,
+          "idle_in_transaction_session_timeout": "1h",
+          "idle_session_timeout": "24h",
+          "lock_timeout": "1min",
+          "log_statement_sample_rate": 0.01,
+          "log_transaction_sample_rate": 0.001,
+          "max_standby_streaming_delay": "5min",
+          "min_parallel_index_scan_size": "256kB",
+          "min_parallel_table_scan_size": "4MB",
+          "parallel_setup_cost": 500,
+          "parallel_tuple_cost": 0.05,
+          "replication_network_timeout": "300s",
+          "statement_timeout": "4h",
+          "statistics_duty_base": 2500,
+          "statistics_duty_cap": 5000,
+          "tcp_keepalives_idle_seconds": 300,
+          "tcp_keepalives_interval_seconds": 30,
+          "transaction_timeout": "8h"
+        }
+      }
+    },
     "profiles": {
       "ext_perf": {
         "description": "Write-intensive workload overrides that preserve global safety budgets.",
@@ -2391,7 +2608,8 @@ body {
           "15",
           "16",
           "17",
-          "18"
+          "18",
+          "19"
         ]
       },
       "profile_1c": {
@@ -2407,7 +2625,8 @@ body {
           "15",
           "16",
           "17",
-          "18"
+          "18",
+          "19"
         ]
       },
       "profile_backend_common": {
@@ -2423,7 +2642,8 @@ body {
           "15",
           "16",
           "17",
-          "18"
+          "18",
+          "19"
         ]
       },
       "profile_backend_perf": {
@@ -2439,7 +2659,8 @@ body {
           "15",
           "16",
           "17",
-          "18"
+          "18",
+          "19"
         ]
       }
     },
@@ -2575,6 +2796,19 @@ body {
         "18": [
           {
             "__parent": "17"
+          }
+        ],
+        "19": [
+          {
+            "__parent": "18"
+          },
+          {
+            "const": "5s",
+            "name": "log_autoanalyze_min_duration"
+          },
+          {
+            "const": "on",
+            "name": "auto_explain.log_io"
           }
         ],
         "9.6": [
@@ -2791,6 +3025,11 @@ body {
               "__parent": "17"
             }
           ],
+          "19": [
+            {
+              "__parent": "18"
+            }
+          ],
           "9.6": [
             {
               "const": "5s",
@@ -2902,6 +3141,11 @@ body {
           "18": [
             {
               "__parent": "17"
+            }
+          ],
+          "19": [
+            {
+              "__parent": "18"
             }
           ],
           "9.6": [
@@ -3190,12 +3434,41 @@ body {
             "to_unit": "as_is"
           },
           {
-            "const": "-1",
-            "name": "io_max_concurrency"
+            "alg": "max(10, replication_slot_budget) if logical_worker_budget else 10",
+            "name": "max_active_replication_origins",
+            "to_unit": "as_is"
           },
           {
-            "alg": "'1d' if replication_slot_budget else '0'",
+            "alg": "max(86400, replica_outage_tolerance + 3600) if replication_slot_budget else 0",
             "name": "idle_replication_slot_timeout",
+            "to_unit": "as_is"
+          }
+        ],
+        "19": [
+          {
+            "__parent": "18"
+          },
+          {
+            "alg": "deprecated",
+            "name": "io_workers"
+          },
+          {
+            "alg": "deprecated",
+            "name": "default_toast_compression"
+          },
+          {
+            "alg": "io_min_workers",
+            "name": "io_min_workers",
+            "to_unit": "as_is"
+          },
+          {
+            "alg": "io_max_workers",
+            "name": "io_max_workers",
+            "to_unit": "as_is"
+          },
+          {
+            "alg": "autovacuum_max_parallel_workers",
+            "name": "autovacuum_max_parallel_workers",
             "to_unit": "as_is"
           }
         ],
@@ -3573,6 +3846,11 @@ body {
               "__parent": "17"
             }
           ],
+          "19": [
+            {
+              "__parent": "18"
+            }
+          ],
           "9.6": [
             {
               "const": "15s",
@@ -3658,6 +3936,15 @@ body {
               "__parent": "17"
             }
           ],
+          "19": [
+            {
+              "__parent": "18"
+            },
+            {
+              "alg": "deprecated",
+              "name": "escape_string_warning"
+            }
+          ],
           "9.6": [
             {
               "const": "20s",
@@ -3685,7 +3972,8 @@ body {
             },
             {
               "alg": "calc_connection_limit(1000, min_conns)",
-              "name": "max_connections"
+              "name": "max_connections",
+              "to_unit": "as_is"
             },
             {
               "const": "8000",
@@ -3800,6 +4088,15 @@ body {
               "__parent": "17"
             }
           ],
+          "19": [
+            {
+              "__parent": "18"
+            },
+            {
+              "alg": "deprecated",
+              "name": "escape_string_warning"
+            }
+          ],
           "9.6": [
             {
               "const": "on",
@@ -3835,6 +4132,7 @@ body {
           "16": [],
           "17": [],
           "18": [],
+          "19": [],
           "9.6": [
             {
               "const": "15s",
@@ -3890,7 +4188,8 @@ body {
       "15",
       "16",
       "17",
-      "18"
+      "18",
+      "19"
     ],
     "to_unit_domain": [
       "MB",
@@ -3902,12 +4201,12 @@ body {
       "s"
     ]
   },
-  "payload_digest": "sha256:569a958bdb4f399e79ecffed5673ded40bcea8d84d1ef496e4d16835a43b5fe6",
+  "payload_digest": "sha256:e5a1daa58c3267e3ed6b6f8b5b739778cc3f56ac67bce7d57634e6227e0a652a",
   "schema_version": "pg_configurator/web-data-v1"
 }</script>
 <script type="application/json" id="pgc-pg-settings">{
   "generator": "tools/export_web_data.py",
-  "package_version": "0.11.1",
+  "package_version": "0.13.0",
   "payload": {
     "base": {
       "DateStyle": [
@@ -7249,7 +7548,7 @@ body {
       "enumvals"
     ],
     "counts": {
-      "distinct_names": 434,
+      "distinct_names": 460,
       "rows_by_version": {
         "10": 284,
         "11": 304,
@@ -7260,6 +7559,7 @@ body {
         "16": 381,
         "17": 397,
         "18": 416,
+        "19": 440,
         "9.6": 276
       }
     },
@@ -9173,6 +9473,246 @@ body {
           ]
         }
       },
+      "19": {
+        "absent": [
+          "escape_string_warning",
+          "io_workers"
+        ],
+        "changed": {
+          "auto_explain.log_extension_options": [
+            "string",
+            "",
+            "superuser",
+            "",
+            "",
+            ""
+          ],
+          "auto_explain.log_io": [
+            "bool",
+            "",
+            "superuser",
+            "",
+            "",
+            ""
+          ],
+          "autovacuum_analyze_score_weight": [
+            "real",
+            "",
+            "sighup",
+            "0",
+            "10",
+            ""
+          ],
+          "autovacuum_freeze_score_weight": [
+            "real",
+            "",
+            "sighup",
+            "0",
+            "10",
+            ""
+          ],
+          "autovacuum_max_parallel_workers": [
+            "integer",
+            "",
+            "sighup",
+            "0",
+            "1024",
+            ""
+          ],
+          "autovacuum_multixact_freeze_score_weight": [
+            "real",
+            "",
+            "sighup",
+            "0",
+            "10",
+            ""
+          ],
+          "autovacuum_vacuum_insert_score_weight": [
+            "real",
+            "",
+            "sighup",
+            "0",
+            "10",
+            ""
+          ],
+          "autovacuum_vacuum_score_weight": [
+            "real",
+            "",
+            "sighup",
+            "0",
+            "10",
+            ""
+          ],
+          "composite_type_mismatch": [
+            "enum",
+            "",
+            "superuser",
+            "",
+            "",
+            "{error,warn,disabled}"
+          ],
+          "debug_exec_backend": [
+            "bool",
+            "",
+            "internal",
+            "",
+            "",
+            ""
+          ],
+          "debug_print_raw_parse": [
+            "bool",
+            "",
+            "user",
+            "",
+            "",
+            ""
+          ],
+          "effective_wal_level": [
+            "enum",
+            "",
+            "internal",
+            "",
+            "",
+            "{minimal,replica,logical}"
+          ],
+          "enable_eager_aggregate": [
+            "bool",
+            "",
+            "user",
+            "",
+            "",
+            ""
+          ],
+          "hosts_file": [
+            "string",
+            "",
+            "postmaster",
+            "",
+            "",
+            ""
+          ],
+          "io_max_workers": [
+            "integer",
+            "",
+            "sighup",
+            "1",
+            "32",
+            ""
+          ],
+          "io_min_workers": [
+            "integer",
+            "",
+            "sighup",
+            "1",
+            "32",
+            ""
+          ],
+          "io_worker_idle_timeout": [
+            "integer",
+            "ms",
+            "sighup",
+            "0",
+            "2147483647",
+            ""
+          ],
+          "io_worker_launch_interval": [
+            "integer",
+            "ms",
+            "sighup",
+            "0",
+            "2147483647",
+            ""
+          ],
+          "log_autoanalyze_min_duration": [
+            "integer",
+            "ms",
+            "sighup",
+            "-1",
+            "2147483647",
+            ""
+          ],
+          "log_min_messages": [
+            "string",
+            "",
+            "superuser",
+            "",
+            "",
+            ""
+          ],
+          "max_repack_replication_slots": [
+            "integer",
+            "",
+            "postmaster",
+            "0",
+            "262143",
+            ""
+          ],
+          "min_eager_agg_group_size": [
+            "real",
+            "",
+            "user",
+            "0",
+            "1.79769e+308",
+            ""
+          ],
+          "output_plugin_libraries": [
+            "string",
+            "",
+            "superuser",
+            "",
+            "",
+            ""
+          ],
+          "password_expiration_warning_threshold": [
+            "integer",
+            "s",
+            "sighup",
+            "0",
+            "2147483647",
+            ""
+          ],
+          "server_version_num": [
+            "integer",
+            "",
+            "internal",
+            "190000",
+            "190000",
+            ""
+          ],
+          "ssl_sni": [
+            "bool",
+            "",
+            "sighup",
+            "",
+            "",
+            ""
+          ],
+          "timing_clock_source": [
+            "enum",
+            "",
+            "superuser",
+            "",
+            "",
+            "{auto,system}"
+          ],
+          "wal_receiver_timeout": [
+            "integer",
+            "ms",
+            "user",
+            "0",
+            "2147483647",
+            ""
+          ],
+          "wal_sender_shutdown_timeout": [
+            "integer",
+            "ms",
+            "user",
+            "-1",
+            "2147483647",
+            ""
+          ]
+        }
+      },
       "9.6": {
         "absent": [
           "allow_alter_system",
@@ -9681,12 +10221,12 @@ body {
       }
     }
   },
-  "payload_digest": "sha256:47b17ee9c5678629a4ea33a6638834d9e340912ade1676e6bd858dc008c6a78a",
+  "payload_digest": "sha256:e21d6b73107e9aefadf1a535ea3264258d318d2fe5dd5fe732cbe974b473de0f",
   "schema_version": "pg_configurator/web-data-v1"
 }</script>
 <script type="application/json" id="pgc-input-schema">{
   "generator": "tools/export_web_data.py",
-  "package_version": "0.11.1",
+  "package_version": "0.13.0",
   "payload": {
     "counts": {
       "calculation": 35,
@@ -10086,7 +10626,8 @@ body {
           "15",
           "16",
           "17",
-          "18"
+          "18",
+          "19"
         ],
         "default": "18",
         "default_source": "static",
@@ -10522,7 +11063,7 @@ body {
       "prefix_chars": "-"
     }
   },
-  "payload_digest": "sha256:d0386a9daaf1aae5bead44d6fe9004b47c1961680f31d68b87abffb39122b7e4",
+  "payload_digest": "sha256:e420dd594a4393c8adc7177fa3e28a001a74ce5d1cfe42351939c31bba508e6d",
   "schema_version": "pg_configurator/web-data-v1"
 }</script>
 
@@ -10597,28 +11138,28 @@ const FIELD_HELP = {
   synchronous_standby_names:
     'The literal value for synchronous_standby_names — leave it empty for ' +
     'asynchronous replication.\n' +
-    'Naming a standby is what makes durability truthful: with financial duty and ' +
-    'a standby named, synchronous_commit becomes remote_apply. Without a name it ' +
-    'stays on, because remote_apply would promise remote durability that nothing ' +
-    'provides. Requires physical or logical replication.',
+    'Use a list or a positive count with names in parentheses. PG10+ also accepts ' +
+    'ANY and FIRST before the count. Quote names containing punctuation with double quotes. ' +
+    'The quorum must fit your replica and subscriber counts. Financial duty uses ' +
+    'remote_apply when a standby is named.',
 
   replica_count:
     'How many physical replicas will stream from this node.\n' +
     'Sizes max_wal_senders and max_replication_slots together with the logical ' +
-    'subscriptions, plus two spare slots for maintenance. Counted only when ' +
+    'subscriptions, plus at least two spare slots. Counted only when ' +
     'replication is enabled.',
 
   logical_subscription_count:
     'How many logical subscriptions this node will feed.\n' +
-    'Adds replication slots and apply workers, and puts its own ' +
-    'logical_decoding_work_mem into the memory envelope. Requires ' +
-    'replication-mode = logical.',
+    'Reserves slots and workers for apply and synchronization, plus replication origins ' +
+    'on PG18+. The overall worker budget is 64. Requires replication-mode = logical.',
 
   pg_version:
     'The PostgreSQL major version the configuration is for.\n' +
     'It selects which settings exist at all, their allowed ranges, and ' +
     'version-specific behaviour: wal_keep_segments before 13 and wal_keep_size ' +
-    'from 13 on, io_method and io_max_concurrency on 18, and so on. A setting ' +
+    'from 13 on, io_workers on 18, and a dynamic I/O worker pool and parallel ' +
+    'autovacuum on 19. A setting ' +
     'the version does not know is never emitted.',
 
   reserved_ram_percent:
@@ -10682,7 +11223,8 @@ const FIELD_HELP = {
     'How long, in seconds, a replica may be absent and still catch up from ' +
     'retained WAL instead of needing a fresh base backup.\n' +
     'Multiplied by peak-wal-rate to get the retention target, which is then ' +
-    'capped at 40% of the WAL disk budget.',
+    'capped at 40% of the WAL disk budget. On PG18+ the idle slot timeout is at least ' +
+    'one day and allows one extra hour for reconnecting.',
 
   wal_disk_budget:
     'Total disk the pg_wal directory may occupy, retained WAL included.\n' +
@@ -11149,7 +11691,9 @@ function sizeTo(bytes, system = SYS_ISO, unit = null) {
       break;
     }
   }
-  return String(Math.trunc(amount / factor)) + postfix;
+  const value = Math.trunc(amount / factor);
+  if (system === SYS_PG && !postfix && value) postfix = 'B';
+  return String(value) + postfix;
 }
 
 const SIZE_PATTERN = /^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([A-Za-z]*)\s*$/;
@@ -11575,26 +12119,17 @@ function createRuleCallables(environment, enums) {
         pyMax(pyInt(4), multiply(cpu_threads, pyInt(2))),
       );
       const client_memory_budget = multiply(total_ram_in_bytes, client_mem_part);
-      const temp_buffers_value = pyMin(
-        pyMax(
-          default_temp_buffers_in_bytes,
-          divide(multiply(client_memory_budget, temp_buffers_part), active_query_sessions),
-        ),
-        multiply(pyInt(32), mebibyte),
-      );
-      const work_memory_budget = pyMax(
-        subtract(client_memory_budget, multiply(temp_buffers_value, active_query_sessions)),
-        multiply(
-          multiply(multiply(min_work_mem_in_bytes, active_query_sessions), work_mem_concurrency_factor),
-          hash_mem_multiplier,
-        ),
-      );
-      let work_mem_value = divide(
-        work_memory_budget,
-        multiply(multiply(active_query_sessions, work_mem_concurrency_factor), hash_mem_multiplier),
-      );
-      work_mem_value = pyMin(pyMax(work_mem_value, min_work_mem_in_bytes), duty_work_mem_cap_bytes);
-      return [work_mem_value, temp_buffers_value];
+      const perSession = numberOf(client_memory_budget) / numberOf(active_query_sessions);
+      const allocations = numberOf(work_mem_concurrency_factor) * numberOf(hash_mem_multiplier);
+      const minTemp = 100 * 8192;
+      if (perSession < minTemp + allocations * 64 * 1024) {
+        throw new PyValueError('client_mem_part cannot fit minimum temp_buffers and work_mem per active session');
+      }
+      const target = Math.min(32 * numberOf(mebibyte),
+        Math.max(numberOf(default_temp_buffers_in_bytes), perSession * numberOf(temp_buffers_part)));
+      const temp = Math.floor(Math.max(minTemp,
+        Math.min(target, perSession - numberOf(min_work_mem_in_bytes) * allocations)) / 8192) * 8192;
+      return [pyMin(pyFloat((perSession - temp) / allocations), duty_work_mem_cap_bytes), pyInt(temp)];
     },
   );
 
@@ -11774,14 +12309,6 @@ function pyPercent(value) {
   return `${scaled.toFixed(2)}%`;
 }
 
-/** Mirrors PGConfigurator.memory_budget_part_limits and its total. */
-const MEMORY_BUDGET_PART_LIMITS = {
-  shared_buffers_part: 0.8,
-  client_mem_part: 0.4,
-  maintenance_mem_part: 0.4,
-};
-const MEMORY_BUDGET_TOTAL_LIMIT = 0.85;
-
 /** Mirrors configurator.ADVISORY_SEVERITIES and its ordering. */
 const ADVISORY_SEVERITIES = ['warning', 'assumption', 'info'];
 
@@ -11835,31 +12362,46 @@ function unquotePostgresqlConfValue(value) {
   return result;
 }
 
-// Mirrors configurator._SYNCHRONOUS_STANDBY_PATTERN: the grammar of
-// synchronous_standby_names, so that both implementations count standbys the
-// same way.
-const SYNCHRONOUS_STANDBY_PATTERN = /^\s*(?:(ANY|FIRST)\s+)?(?:(\d+)\s*)?\(\s*([^()]*?)\s*\)\s*$/i;
+// Token definitions are exported from the Python policy with the versioned rules.
+function parseSynchronousStandbyNames(text, version, policy) {
+  if (!text) return [null, 1, []];
+  const invalid = () => { throw new PyValueError(policy.standby_error); };
+  let tokens = (text.match(new RegExp(policy.standby_token, 'g')) ?? [])
+    .filter((token) => !/^[ \t\f\v]/.test(token));
+  let method = null;
+  if (tokens.length > 1 && /^(FIRST|ANY)$/i.test(tokens[0])) method = tokens.shift().toUpperCase();
+  let count = 1;
+  if (tokens.length >= 4 && tokens[1] === '(' && tokens.at(-1) === ')' && /^[0-9]+$/.test(tokens[0])) {
+    count = Number(tokens[0]);
+    tokens = tokens.slice(2, -1);
+  } else if (method) invalid();
+  if (count < 1 || count > 2147483647 || tokens.length % 2 === 0) invalid();
+  const names = [];
+  tokens.forEach((token, index) => {
+    if (index % 2) {
+      if (token !== ',') invalid();
+    } else if (token.startsWith('"') && token.length > 2) {
+      names.push(token.slice(1, -1).replaceAll('""', '"'));
+    } else if ((token === '*' || /^[A-Za-z0-9_]|^[^\x00-\x7f]/.test(token)) &&
+      (version === '9.6' || !/^(FIRST|ANY)$/i.test(token))) {
+      names.push(token);
+    } else invalid();
+  });
+  return [method, count, names];
+}
 
-/** Mirrors configurator.parse_synchronous_standby_names. */
-function parseSynchronousStandbyNames(text) {
-  const match = SYNCHRONOUS_STANDBY_PATTERN.exec(text);
-  let method;
-  let numSync;
-  let namesText;
-  if (match === null) {
-    method = null;
-    numSync = 1;
-    namesText = text;
-  } else {
-    method = match[1] ? match[1].toUpperCase() : null;
-    numSync = match[2] ? Number(match[2]) : 1;
-    namesText = match[3];
-  }
-  const names = namesText
-    .split(',')
-    .filter((name) => name.trim())
-    .map((name) => name.trim().replace(/^"+|"+$/g, ''));
-  return [method, numSync, names];
+function replicationBudget(enabled, logical, replicas, subscriptions, parallel, reserved, major, policy) {
+  const sync = logical ? Math.min(4, subscriptions + 1) : 0;
+  const apply = major >= 16 ? Math.min(4, subscriptions) : 0;
+  const logicalWorkers = logical ? Math.max(2, subscriptions + sync + apply) : 0;
+  const workers = Math.max(8, parallel + logicalWorkers + reserved + 2);
+  if (workers > policy.worker_limit) throw new PyValueError(policy.worker_error);
+  const slots = enabled ? replicas + subscriptions + Math.max(2, sync) : 0;
+  return {
+    sync_workers_per_subscription: sync, parallel_apply_workers: apply,
+    logical_worker_budget: logicalWorkers, worker_process_budget: workers,
+    replication_slot_budget: slots, wal_sender_budget: enabled ? slots + replicas + 2 : 0,
+  };
 }
 
 function sortAdvisories(advisories) {
@@ -11873,22 +12415,8 @@ function sortAdvisories(advisories) {
     .map(([item]) => item);
 }
 
-/** Mirrors PGConfigurator.postgresql_eol_dates and PGConfigurator.support_horizon. */
-const POSTGRESQL_EOL_DATES = {
-  '9.6': '2021-11-11',
-  10: '2022-11-10',
-  11: '2023-11-09',
-  12: '2024-11-21',
-  13: '2025-11-13',
-  14: '2026-11-12',
-  15: '2027-11-11',
-  16: '2028-11-09',
-  17: '2029-11-08',
-  18: '2030-11-14',
-};
-const SUPPORT_HORIZON = '2026-09-03';
-
-function validateMemoryBudgetParts(values) {
+function validateMemoryBudgetParts(values, policy) {
+  const { memory_limits: MEMORY_BUDGET_PART_LIMITS, memory_total_limit: MEMORY_BUDGET_TOTAL_LIMIT } = policy;
   // Python sums in insertion order starting from 0, and so does this loop, so
   // both sides see the same binary result for the same three decimals.
   let allocated = 0;
@@ -12082,11 +12610,7 @@ const sortedVersions = (versioned) =>
 /**
  * Port of `PGConfigurator.prepare_alg_set`.
  *
- * Resolves `__parent` inheritance, deprecation and redefinition. The Python
- * original assigns `prepared_tune_alg[ver]` twice in a row; the first
- * assignment is discarded unread by the second, so only the second is ported.
- * Removing it changes nothing: deprecated names are filtered out of the
- * rebuilt list and again out of the inherited entries.
+ * Resolves inheritance, deprecation and redefinition on a per-run copy.
  */
 function prepareAlgSet(tuneAlg, sourceName) {
   if (tuneAlg === null || typeof tuneAlg !== 'object' || Array.isArray(tuneAlg)) {
@@ -12095,20 +12619,20 @@ function prepareAlgSet(tuneAlg, sourceName) {
   const prepared = {};
   for (const version of sortedVersions(tuneAlg)) {
     const versionAlgSet = tuneAlg[version];
-    const deprecated = new Set(
-      versionAlgSet.filter((rule) => rule.alg === DEPRECATED).map((rule) => rule.name),
-    );
-
-    prepared[version] = versionAlgSet
-      .filter((rule) => rule.alg !== DEPRECATED && !('__parent' in rule))
-      .map((rule) => ({ ...rule }));
-
-    const currentNames = new Set(prepared[version].map((rule) => rule.name));
+    const local = new Map();
+    for (const rule of versionAlgSet) {
+      if (!('name' in rule)) continue;
+      if (!local.has(rule.name)) local.set(rule.name, []);
+      const assignments = local.get(rule.name);
+      if (rule.alg === DEPRECATED) assignments.length = 0;
+      else assignments.push({ ...rule });
+    }
+    prepared[version] = [...local.values()].flat();
     const parentMarker = versionAlgSet.find((rule) => '__parent' in rule);
     const fromParent = parentMarker ? (prepared[parentMarker.__parent] ?? []) : [];
 
     for (const rule of fromParent) {
-      if ('name' in rule && !currentNames.has(rule.name) && !deprecated.has(rule.name)) {
+      if ('name' in rule && !local.has(rule.name)) {
         prepared[version].push({ ...rule });
       }
     }
@@ -12161,6 +12685,46 @@ function makeConfDefaults() {
   return { ...DEFAULTS };
 }
 
+function resolveRules(rules, pg_version, selected_profiles, common_conf) {
+  // --- rule-set assembly --------------------------------------------------
+  const effective_perf_alg_set = {};
+  for (const [version, ruleList] of Object.entries(rules.rule_sets.perf)) {
+    effective_perf_alg_set[version] = ruleList.map((rule) => ({ _source: 'base', ...rule }));
+  }
+  for (const profile of selected_profiles) {
+    const profileAlgSet = rules.rule_sets.profiles[profile];
+    for (const [version, profileRules] of Object.entries(profileAlgSet)) {
+      if (!(version in effective_perf_alg_set)) {
+        throw new PyValueError(
+          `Profile ${profile} contains unsupported PostgreSQL version ${version}`,
+        );
+      }
+      for (const rule of profileRules) {
+        effective_perf_alg_set[version].push({ ...rule, _source: profile });
+      }
+    }
+  }
+
+  const prepared_alg_set = prepareAlgSet(effective_perf_alg_set, 'conf_perf')[pg_version];
+
+  if (common_conf) {
+    const prepared_common = prepareAlgSet(rules.rule_sets.common, 'conf_common')[pg_version];
+    for (const rule of prepared_common) rule._source = 'common';
+    prepared_alg_set.push(...prepared_common);
+    for (const profile of selected_profiles) {
+      const profileCommon = rules.rule_sets.common_profiles[profile];
+      if (profileCommon === undefined) continue;
+      const preparedProfileCommon = prepareAlgSet(profileCommon, `conf_common:${profile}`)[
+        pg_version
+      ];
+      for (const rule of preparedProfileCommon) rule._source = `common:${profile}`;
+      prepared_alg_set.push(...preparedProfileCommon);
+    }
+  }
+
+  return prepared_alg_set;
+}
+
 function makeConf(cpuCores, ramValue, options, data) {
   const settings = { ...DEFAULTS, ...options };
   const { rules, pgSettings, enums } = data;
@@ -12177,6 +12741,7 @@ function makeConf(cpuCores, ramValue, options, data) {
   if (!rules.known_versions.includes(pg_version)) {
     throw new PyValueError(`Unsupported PostgreSQL version: ${pg_version}`);
   }
+  const major_version = getMajorVersion(pg_version);
 
   const disk_type = coerceEnum(settings.disk_type, DiskType, 'disk_type');
   const duty_db = coerceEnum(settings.duty_db, DutyDB, 'duty_db');
@@ -12219,7 +12784,7 @@ function makeConf(cpuCores, ramValue, options, data) {
     throw new PyValueError('synchronous_standby_names requires physical or logical replication');
   }
   const [sync_method, sync_required, sync_candidates] =
-    parseSynchronousStandbyNames(synchronous_standby_names);
+    parseSynchronousStandbyNames(synchronous_standby_names, pg_version, rules.policy);
   if (sync_method !== null && pg_version === '9.6') {
     throw new PyValueError(
       `synchronous_standby_names uses ${sync_method}, which PostgreSQL 10 introduced: ` +
@@ -12311,7 +12876,7 @@ function makeConf(cpuCores, ramValue, options, data) {
   const shared_buffers_part = settings.shared_buffers_part;
   const client_mem_part = settings.client_mem_part;
   const maintenance_mem_part = settings.maintenance_mem_part;
-  validateMemoryBudgetParts({ shared_buffers_part, client_mem_part, maintenance_mem_part });
+  validateMemoryBudgetParts({ shared_buffers_part, client_mem_part, maintenance_mem_part }, rules.policy);
 
   const autovacuum_workers_mem_part = settings.autovacuum_workers_mem_part;
   const maintenance_conns_mem_part = settings.maintenance_conns_mem_part;
@@ -12452,32 +13017,13 @@ function makeConf(cpuCores, ramValue, options, data) {
     );
   }
 
+  const workload = rules.policy.workloads[duty_db.value];
   const connections_per_cpu = duty_db === DutyDB.OLTP ? 5 : 4;
-  const duty_work_mem_cap_bytes = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 16 * mebibyte,
-    OLTP: 32 * mebibyte,
-    MIXED: 64 * mebibyte,
-    STATISTIC: 256 * mebibyte,
-  });
+  const duty_work_mem_cap_bytes = workload.duty_work_mem_cap_bytes;
   const autovacuum_cpu_divisor = duty_db === DutyDB.OLTP ? 6 : 8;
-  const autovacuum_naptime = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '30s',
-    OLTP: '20s',
-    MIXED: '30s',
-    STATISTIC: '30s',
-  });
-  const autovacuum_vacuum_scale_factor = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 0.02,
-    OLTP: 0.015,
-    MIXED: 0.02,
-    STATISTIC: 0.02,
-  });
-  const autovacuum_analyze_scale_factor = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 0.01,
-    OLTP: 0.0075,
-    MIXED: 0.01,
-    STATISTIC: 0.01,
-  });
+  const autovacuum_naptime = workload.autovacuum_naptime;
+  const autovacuum_vacuum_scale_factor = workload.autovacuum_vacuum_scale_factor;
+  const autovacuum_analyze_scale_factor = workload.autovacuum_analyze_scale_factor;
 
   const maint_max_conns = Math.trunc(
     Math.min(Math.max(min_maint_conns, Math.ceil(cpu_threads / 8)), max_maint_conns),
@@ -12508,7 +13054,10 @@ function makeConf(cpuCores, ramValue, options, data) {
     );
   })();
 
-  const shared_buffers_bytes = total_ram_in_bytes * shared_buffers_part;
+  const shared_buffers_bytes = Math.floor(total_ram_in_bytes * shared_buffers_part / PAGE_SIZE) * PAGE_SIZE;
+  if (shared_buffers_bytes < 16 * PAGE_SIZE) {
+    throw new PyValueError('shared_buffers_part cannot fit the minimum 16 shared_buffers pages');
+  }
   const maintenance_budget_bytes = total_ram_in_bytes * maintenance_mem_part;
   const maintenance_work_mem_bytes = pyMin(
     pyFloat((maintenance_budget_bytes * maintenance_conns_mem_part) / maint_max_conns),
@@ -12533,6 +13082,11 @@ function makeConf(cpuCores, ramValue, options, data) {
     pyInt(1024 * mebibyte),
   );
 
+  if (Math.min(numberOf(maintenance_work_mem_bytes), numberOf(autovacuum_work_mem_bytes))
+      < (major_version >= 17 ? 64 * 1024 : mebibyte)) {
+    throw new PyValueError('maintenance_mem_part cannot fit minimum maintenance_work_mem and autovacuum_work_mem');
+  }
+
   let parallel_worker_budget;
   if (cpu_threads < 2 || total_ram_in_bytes < 2 * gibibyte) {
     parallel_worker_budget = 0;
@@ -12550,15 +13104,20 @@ function makeConf(cpuCores, ramValue, options, data) {
     );
     parallel_worker_budget = Math.min(32, cpu_parallel_worker_budget, ram_parallel_worker_budget);
   }
-  const logical_worker_budget =
-    replication_mode === ReplicationMode.LOGICAL
-      ? Math.min(16, Math.max(2, logical_subscription_count * 2 + 2))
-      : 0;
   const extension_worker_reserve = common_conf || conf_profiles ? 4 : 2;
-  const worker_process_budget = Math.min(
-    64,
-    Math.max(8, parallel_worker_budget + logical_worker_budget + extension_worker_reserve + 2),
-  );
+  const effective_replica_count = replication_enabled ? replica_count : 0;
+  const effective_logical_subscriptions = logical_subscription_count;
+  const {
+    logical_worker_budget, worker_process_budget, sync_workers_per_subscription,
+    parallel_apply_workers, replication_slot_budget, wal_sender_budget,
+  } = replicationBudget(replication_enabled, replication_mode === ReplicationMode.LOGICAL,
+    effective_replica_count, logical_subscription_count, parallel_worker_budget,
+    extension_worker_reserve, major_version, rules.policy);
+  const named = sync_candidates.includes('*') ? Infinity
+    : new Set(sync_candidates.map((name) => name.toLowerCase())).size;
+  if (sync_candidates.length && sync_required > Math.min(
+    named, effective_replica_count + logical_subscription_count, wal_sender_budget,
+  )) throw new PyValueError(rules.policy.quorum_error);
   const parallel_workers_per_gather = Math.min(
     parallel_worker_budget,
     byDuty(duty_db, DutyDB, { FINANCIAL: 2, OLTP: 2, MIXED: 4, STATISTIC: 8 }),
@@ -12567,44 +13126,10 @@ function makeConf(cpuCores, ramValue, options, data) {
     parallel_worker_budget,
     byDuty(duty_db, DutyDB, { FINANCIAL: 2, OLTP: 2, MIXED: 4, STATISTIC: 8 }),
   );
-  const parallel_setup_cost = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 2000,
-    OLTP: 1500,
-    MIXED: 1000,
-    STATISTIC: 500,
-  });
-  const parallel_tuple_cost = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 0.15,
-    OLTP: 0.12,
-    MIXED: 0.1,
-    STATISTIC: 0.05,
-  });
-  const min_parallel_table_scan_size = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '32MB',
-    OLTP: '16MB',
-    MIXED: '8MB',
-    STATISTIC: '4MB',
-  });
-  const min_parallel_index_scan_size = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '2MB',
-    OLTP: '1MB',
-    MIXED: '512kB',
-    STATISTIC: '256kB',
-  });
-  const sync_workers_per_subscription = logical_worker_budget
-    ? Math.min(4, Math.max(1, Math.floor(logical_worker_budget / 2)))
-    : 0;
-  const parallel_apply_workers = Math.min(4, Math.max(0, logical_worker_budget - 2));
-
-  const effective_replica_count = replication_enabled ? replica_count : 0;
-  const effective_logical_subscriptions =
-    replication_mode === ReplicationMode.LOGICAL ? logical_subscription_count : 0;
-  const replication_slot_budget = replication_enabled
-    ? effective_replica_count + effective_logical_subscriptions + 2
-    : 0;
-  const wal_sender_budget = replication_enabled
-    ? replication_slot_budget + effective_replica_count + 2
-    : 0;
+  const parallel_setup_cost = workload.parallel_setup_cost;
+  const parallel_tuple_cost = workload.parallel_tuple_cost;
+  const min_parallel_table_scan_size = workload.min_parallel_table_scan_size;
+  const min_parallel_index_scan_size = workload.min_parallel_index_scan_size;
   const wal_level =
     replication_mode === ReplicationMode.LOGICAL
       ? 'logical'
@@ -12613,20 +13138,13 @@ function makeConf(cpuCores, ramValue, options, data) {
         : 'minimal';
   const synchronous_commit =
     duty_db === DutyDB.FINANCIAL && synchronous_standby_names.trim() ? 'remote_apply' : 'on';
-  const max_standby_streaming_delay = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '30s',
-    OLTP: '45s',
-    MIXED: '60s',
-    STATISTIC: '5min',
-  });
+  const max_standby_streaming_delay = workload.max_standby_streaming_delay;
 
-  const checkpoint_timeout_seconds = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 300,
-    OLTP: 600,
-    MIXED: 900,
-    STATISTIC: 1800,
-  });
-  const checkpoint_timeout = `${Math.floor(checkpoint_timeout_seconds / 60)}min`;
+  const prepared_alg_set = resolveRules(rules, pg_version, selected_profiles, common_conf);
+  const checkpoint_timeout = workload.checkpoint_timeout;
+  const checkpointRule = prepared_alg_set.findLast((rule) => rule.name === 'checkpoint_timeout');
+  const duration = /^(\d+)([a-z]+)?$/.exec(checkpointRule.const ?? checkpoint_timeout);
+  const checkpoint_timeout_seconds = numericValueInSettingUnits(Number(duration[1]), duration[2] ?? 's', 's');
   const max_wal_size_bytes = pyMin(
     pyMax(
       pyInt(peak_wal_rate_in_bytes * checkpoint_timeout_seconds * 2),
@@ -12668,7 +13186,7 @@ function makeConf(cpuCores, ramValue, options, data) {
   );
   // See Python: before 18 these are posix_fadvise hints, which Windows lacks.
   const io_prefetch_available =
-    platform !== Platform.WINDOWS || getMajorVersion(pg_version) >= 18;
+    platform !== Platform.WINDOWS || major_version >= 18;
   if (!io_prefetch_available) {
     effective_io_concurrency = 0;
     maintenance_io_concurrency = 0;
@@ -12686,13 +13204,14 @@ function makeConf(cpuCores, ramValue, options, data) {
       STATISTIC: disk_scores >= 75 ? 1024 * 1024 : 512 * 1024,
     });
   }
-  if (getMajorVersion(pg_version) === 17) {
+  if (major_version === 17) {
     io_combine_limit_bytes = Math.min(io_combine_limit_bytes, 256 * 1024);
   }
   const io_max_combine_limit_bytes = io_combine_limit_bytes;
 
+  const formattedSharedBytes = numberOf(sizeFrom(sizeTo(shared_buffers_bytes, SYS_PG), SYS_PG));
   let vacuum_buffer_usage_limit_bytes = pyMin(
-    pyFloat(shared_buffers_bytes / 8),
+    pyMax(pyInt(128 * 1024), pyFloat(formattedSharedBytes / 8)),
     pyInt(
       byDuty(duty_db, DutyDB, {
         FINANCIAL: 1024 * 1024,
@@ -12728,18 +13247,8 @@ function makeConf(cpuCores, ramValue, options, data) {
         : database_size_in_bytes < 1024 * gibibyte
           ? 2
           : 4;
-  const statistics_duty_base = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 500,
-    OLTP: 500,
-    MIXED: 1000,
-    STATISTIC: 2500,
-  });
-  const statistics_duty_cap = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 1000,
-    OLTP: 2500,
-    MIXED: 5000,
-    STATISTIC: 5000,
-  });
+  const statistics_duty_base = workload.statistics_duty_base;
+  const statistics_duty_cap = workload.statistics_duty_cap;
   const default_statistics_target = Math.min(
     statistics_resource_cap,
     statistics_duty_cap,
@@ -12754,7 +13263,8 @@ function makeConf(cpuCores, ramValue, options, data) {
     Math.max(500, default_statistics_target),
   );
 
-  const jit = duty_db === DutyDB.MIXED || duty_db === DutyDB.STATISTIC ? 'on' : 'off';
+  const use_jit = duty_db === DutyDB.STATISTIC || (major_version < 19 && duty_db === DutyDB.MIXED);
+  const jit = use_jit ? 'on' : 'off';
   const jit_above_cost = duty_db === DutyDB.STATISTIC ? 50000 : 100000;
   const jit_inline_above_cost = duty_db === DutyDB.STATISTIC ? 250000 : 500000;
   const jit_optimize_above_cost = duty_db === DutyDB.STATISTIC ? 250000 : 500000;
@@ -12807,23 +13317,34 @@ function makeConf(cpuCores, ramValue, options, data) {
     max_pred_locks_per_transaction,
     Math.max(64, Math.floor(max_pred_locks_per_transaction / 2)),
   );
+  // Only the ordinary lock tables need the PG19 capacity adjustment.
+  if (major_version >= 19) max_locks_per_transaction *= 2;
+  const autovacuum_worker_slots = Math.min(max_autovac_workers, autovacuum_workers + 2);
+  function lockMemoryBytes(connections, workers, vacuum, senders, locks, predicates, prepared = 0) {
+    const processes = connections + workers + vacuum + senders;
+    if (major_version < 19) return locks * processes * 270 + predicates * connections * 64;
+    return (processes + 2 + prepared) * (locks * 416 + predicates * 256) + 64 * 1024;
+  }
   const hash_mem_multiplier =
     duty_db === DutyDB.FINANCIAL || duty_db === DutyDB.OLTP ? 1.5 : 2.0;
   const logical_connection_budget = Math.max(1, replication_slot_budget);
   const logical_decoding_work_mem_bytes = pyMin(
     pyInt(256 * mebibyte),
     pyMax(
-      pyInt(64 * mebibyte),
+      pyInt(64 * 1024),
       pyFloat((total_ram_in_bytes * client_mem_part * 0.25) / logical_connection_budget),
     ),
   );
-  const estimated_lock_process_count =
-    connection_lock_target + worker_process_budget + autovacuum_workers + wal_sender_budget;
-  const estimated_lock_memory_bytes =
-    max_locks_per_transaction * estimated_lock_process_count * 270 +
-    max_pred_locks_per_transaction * connection_lock_target * 64;
+  const estimated_lock_memory_bytes = lockMemoryBytes(
+    connection_lock_target,
+    worker_process_budget,
+    major_version >= 19 ? autovacuum_worker_slots : autovacuum_workers,
+    wal_sender_budget,
+    max_locks_per_transaction,
+    max_pred_locks_per_transaction,
+  );
   const estimated_logical_decoding_memory_bytes =
-    replication_mode === ReplicationMode.LOGICAL && getMajorVersion(pg_version) >= 13
+    replication_mode === ReplicationMode.LOGICAL && major_version >= 13
       ? numberOf(logical_decoding_work_mem_bytes) * Math.max(1, effective_logical_subscriptions)
       : 0;
   const effective_cache_size_bytes = Math.max(
@@ -12835,59 +13356,25 @@ function makeConf(cpuCores, ramValue, options, data) {
       estimated_lock_memory_bytes -
       estimated_logical_decoding_memory_bytes,
   );
-  const autovacuum_worker_slots = Math.min(
-    max_autovac_workers,
-    Math.max(autovacuum_workers, autovacuum_workers + 2),
-  );
   const io_workers = Math.min(8, Math.max(3, Math.ceil(cpu_threads / 8)));
-  const lock_timeout = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '5s',
-    OLTP: '10s',
-    MIXED: '15s',
-    STATISTIC: '1min',
-  });
-  const statement_timeout = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '5min',
-    OLTP: '15min',
-    MIXED: '30min',
-    STATISTIC: '4h',
-  });
-  const idle_in_transaction_session_timeout = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '5min',
-    OLTP: '10min',
-    MIXED: '15min',
-    STATISTIC: '1h',
-  });
-  const idle_session_timeout = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '4h',
-    OLTP: '6h',
-    MIXED: '8h',
-    STATISTIC: '24h',
-  });
-  const transaction_timeout = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '30min',
-    OLTP: '1h',
-    MIXED: '2h',
-    STATISTIC: '8h',
-  });
-  const tcp_keepalives_idle_seconds = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 60,
-    OLTP: 90,
-    MIXED: 120,
-    STATISTIC: 300,
-  });
-  const tcp_keepalives_interval_seconds = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 10,
-    OLTP: 15,
-    MIXED: 30,
-    STATISTIC: 30,
-  });
-  const desired_tcp_keepalives_count = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 6,
-    OLTP: 6,
-    MIXED: 4,
-    STATISTIC: 3,
-  });
+  const storage_io_cap = disk_scores < 25 ? 2 : disk_scores < 50 ? 4 : disk_scores < 90 ? 8 : 16;
+  const duty_io_cap = workload.duty_io_cap;
+  const io_max_workers = Math.min(cpu_threads, storage_io_cap, duty_io_cap);
+  const io_min_workers = io_max_workers <= 2 ? 1 : 2;
+  let autovacuum_max_parallel_workers = 0;
+  if (disk_scores >= 75 && duty_db !== DutyDB.FINANCIAL && !selected_profiles.includes('profile_1c')) {
+    autovacuum_max_parallel_workers = Math.min(
+      2, Math.floor(Math.max(0, parallel_worker_budget - 1) / autovacuum_workers),
+    );
+  }
+  const lock_timeout = workload.lock_timeout;
+  const statement_timeout = workload.statement_timeout;
+  const idle_in_transaction_session_timeout = workload.idle_in_transaction_session_timeout;
+  const idle_session_timeout = workload.idle_session_timeout;
+  const transaction_timeout = workload.transaction_timeout;
+  const tcp_keepalives_idle_seconds = workload.tcp_keepalives_idle_seconds;
+  const tcp_keepalives_interval_seconds = workload.tcp_keepalives_interval_seconds;
+  const desired_tcp_keepalives_count = workload.desired_tcp_keepalives_count;
   const tcp_keepalives_count = platform === Platform.LINUX ? desired_tcp_keepalives_count : 0;
   const network_failure_detection_seconds = tcp_keepalives_count
     ? tcp_keepalives_idle_seconds + tcp_keepalives_interval_seconds * tcp_keepalives_count
@@ -12898,12 +13385,7 @@ function makeConf(cpuCores, ramValue, options, data) {
     platform === Platform.LINUX
       ? byDuty(duty_db, DutyDB, { FINANCIAL: '5s', OLTP: '10s', MIXED: '10s', STATISTIC: '30s' })
       : '0';
-  const replication_network_timeout = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '60s',
-    OLTP: '90s',
-    MIXED: '120s',
-    STATISTIC: '300s',
-  });
+  const replication_network_timeout = workload.replication_network_timeout;
   const authentication_timeout = '30s';
   const deadlock_timeout = duty_db === DutyDB.STATISTIC ? '2s' : '1s';
 
@@ -12952,88 +13434,11 @@ function makeConf(cpuCores, ramValue, options, data) {
   const shared_preload_libraries_value = rules.extensions.preload_order
     .filter((extension) => required_extensions.has(extension))
     .join(',');
-  const auto_explain_log_min_duration = byDuty(duty_db, DutyDB, {
-    FINANCIAL: '5s',
-    OLTP: '8s',
-    MIXED: '10s',
-    STATISTIC: '30s',
-  });
-  const auto_explain_sample_rate = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 0.01,
-    OLTP: 0.015,
-    MIXED: 0.02,
-    STATISTIC: 0.05,
-  });
-  const log_transaction_sample_rate = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 0.0001,
-    OLTP: 0.00025,
-    MIXED: 0.0005,
-    STATISTIC: 0.001,
-  });
-  const log_statement_sample_rate = byDuty(duty_db, DutyDB, {
-    FINANCIAL: 0.001,
-    OLTP: 0.0025,
-    MIXED: 0.005,
-    STATISTIC: 0.01,
-  });
+  const auto_explain_log_min_duration = workload.auto_explain_log_min_duration;
+  const auto_explain_sample_rate = workload.auto_explain_sample_rate;
+  const log_transaction_sample_rate = workload.log_transaction_sample_rate;
+  const log_statement_sample_rate = workload.log_statement_sample_rate;
   const log_min_duration_statement = auto_explain_log_min_duration;
-
-  // --- rule-set assembly --------------------------------------------------
-  const effective_perf_alg_set = {};
-  for (const [version, ruleList] of Object.entries(rules.rule_sets.perf)) {
-    effective_perf_alg_set[version] = ruleList.map((rule) => ({ _source: 'base', ...rule }));
-  }
-  for (const profile of selected_profiles) {
-    const profileAlgSet = rules.rule_sets.profiles[profile];
-    for (const [version, profileRules] of Object.entries(profileAlgSet)) {
-      if (!(version in effective_perf_alg_set)) {
-        throw new PyValueError(
-          `Profile ${profile} contains unsupported PostgreSQL version ${version}`,
-        );
-      }
-      for (const rule of profileRules) {
-        effective_perf_alg_set[version].push({ ...rule, _source: profile });
-      }
-    }
-  }
-
-  const perf_alg_set_res = {};
-  for (const version of sortedVersions(effective_perf_alg_set)) {
-    const merged = new Map();
-    for (const rule of effective_perf_alg_set[version]) {
-      if (!('name' in rule)) continue;
-      const { name, ...rest } = rule;
-      merged.set(name, rest);
-    }
-    const parent = effective_perf_alg_set[version].find((rule) => '__parent' in rule);
-    perf_alg_set_res[version] = parent ? [{ __parent: parent.__parent }] : [{}];
-    for (const [name, rest] of merged) {
-      perf_alg_set_res[version].push({ name, ...rest });
-    }
-  }
-
-  const prepared_alg_set = prepareAlgSet(perf_alg_set_res, 'conf_perf')[pg_version];
-
-  if (common_conf) {
-    const prepared_common = prepareAlgSet(rules.rule_sets.common, 'conf_common')[pg_version];
-    for (const rule of prepared_common) rule._source = 'common';
-    prepared_alg_set.push(...prepared_common);
-    for (const profile of selected_profiles) {
-      const profileCommon = rules.rule_sets.common_profiles[profile];
-      if (profileCommon === undefined) continue;
-      const preparedProfileCommon = prepareAlgSet(profileCommon, `conf_common:${profile}`)[
-        pg_version
-      ];
-      for (const rule of preparedProfileCommon) rule._source = `common:${profile}`;
-      prepared_alg_set.push(...preparedProfileCommon);
-    }
-  }
-
-  const base_parameter_rules = new Map(
-    prepareAlgSet(rules.rule_sets.perf, 'conf_perf_base')
-      [pg_version].filter((rule) => 'name' in rule)
-      .map((rule) => [rule.name, rule]),
-  );
 
   // --- rule context -------------------------------------------------------
   const closureEnvironment = {
@@ -13062,6 +13467,7 @@ function makeConf(cpuCores, ramValue, options, data) {
     autovacuum_analyze_scale_factor: pyFloat(autovacuum_analyze_scale_factor),
     autovacuum_vacuum_scale_factor: pyFloat(autovacuum_vacuum_scale_factor),
     autovacuum_worker_slots: pyInt(autovacuum_worker_slots),
+    autovacuum_max_parallel_workers: pyInt(autovacuum_max_parallel_workers),
     autovacuum_workers: pyInt(autovacuum_workers),
     autovacuum_work_mem_bytes,
     autovacuum_workers_mem_part: pyFloat(autovacuum_workers_mem_part),
@@ -13080,6 +13486,8 @@ function makeConf(cpuCores, ramValue, options, data) {
     io_combine_limit_bytes: pyInt(io_combine_limit_bytes),
     io_max_combine_limit_bytes: pyInt(io_max_combine_limit_bytes),
     io_workers: pyInt(io_workers),
+    io_min_workers: pyInt(io_min_workers),
+    io_max_workers: pyInt(io_max_workers),
     jit,
     jit_above_cost: pyInt(jit_above_cost),
     jit_inline_above_cost: pyInt(jit_inline_above_cost),
@@ -13126,6 +13534,7 @@ function makeConf(cpuCores, ramValue, options, data) {
     replication_enabled,
     replication_network_timeout,
     replication_slot_budget: pyInt(replication_slot_budget),
+    replica_outage_tolerance: pyInt(replica_outage_tolerance),
     shared_buffers: pyFloat(shared_buffers_bytes),
     shared_buffers_bytes: pyFloat(shared_buffers_bytes),
     shared_buffers_part: pyFloat(shared_buffers_part),
@@ -13197,24 +13606,6 @@ function makeConf(cpuCores, ramValue, options, data) {
     return { rule_expression, raw_value, formatted_value };
   };
 
-  const base_parameter_values = new Map();
-  if (selected_profiles.length) {
-    const baseRuleContext = { ...rule_context };
-    const baseRuleEvaluator = new RuleEvaluator(baseRuleContext, {
-      allowedCallables: runtime.allowedCallables,
-      allowedAttributeRoots: runtime.allowedAttributeRoots,
-    });
-    for (const [name, baseRule] of base_parameter_rules) {
-      const { raw_value, formatted_value } = calculateRuleValue(
-        baseRule,
-        'base',
-        baseRuleEvaluator,
-      );
-      base_parameter_values.set(name, formatted_value);
-      if (isIdentifier(name)) baseRuleContext[name] = raw_value;
-    }
-  }
-
   // --- rule application ---------------------------------------------------
   const settings_metadata = loadSettingMetadata(pgSettings, pg_version);
   const restart_required = new Set(rules.restart_required_settings);
@@ -13237,14 +13628,6 @@ function makeConf(cpuCores, ramValue, options, data) {
         parameter: param_name,
         from: parameter_details.get(param_name).source,
         value_from: parameter_details.get(param_name).value,
-        to: source,
-        value_to: formatted_value,
-      });
-    } else if (source !== 'base' && base_parameter_values.has(param_name)) {
-      overrides.push({
-        parameter: param_name,
-        from: 'base',
-        value_from: base_parameter_values.get(param_name),
         to: source,
         value_to: formatted_value,
       });
@@ -13293,11 +13676,13 @@ function makeConf(cpuCores, ramValue, options, data) {
 
   runSafetyInvariants({
     config_res,
+    major_version,
     synchronous_standby_names,
     pitr_enabled,
     replication_enabled,
     selected_profiles,
     extension_worker_reserve,
+    logical_subscription_count,
     mandatoryExtensions: rules.extensions.mandatory_common,
   });
 
@@ -13312,13 +13697,22 @@ function makeConf(cpuCores, ramValue, options, data) {
   const autovacuum_work_mem_actual = numberOf(
     sizeFrom(config_res.get('autovacuum_work_mem'), SYS_PG),
   );
-  const hash_multiplier_actual = Number(config_res.get('hash_mem_multiplier') ?? 1.0);
+  const hash_multiplier_actual = Number(config_res.get('hash_mem_multiplier') ?? hash_mem_multiplier);
   const client_memory_envelope =
     actual_active_sessions *
     (temp_buffers_bytes + work_mem_bytes * work_mem_concurrency_factor * hash_multiplier_actual);
   const maintenance_memory_envelope =
     maintenance_work_mem_actual * maint_max_conns +
     autovacuum_work_mem_actual * Math.trunc(Number(config_res.get('autovacuum_max_workers')));
+  if (numberOf(sizeFrom(config_res.get('shared_buffers'), SYS_PG)) > shared_buffers_bytes) {
+    throw new PyValueError('shared_buffers exceeds shared_buffers_part budget');
+  }
+  if (client_memory_envelope > total_ram_in_bytes * client_mem_part) {
+    throw new PyValueError('work_mem and temp_buffers exceed client_mem_part budget');
+  }
+  if (maintenance_memory_envelope > maintenance_budget_bytes) {
+    throw new PyValueError('maintenance and autovacuum exceed maintenance_mem_part budget');
+  }
   let logical_decoding_memory_envelope = 0;
   if (replication_mode === ReplicationMode.LOGICAL && config_res.has('logical_decoding_work_mem')) {
     logical_decoding_memory_envelope =
@@ -13326,16 +13720,15 @@ function makeConf(cpuCores, ramValue, options, data) {
       Math.max(1, effective_logical_subscriptions);
   }
   const max_worker_processes = Math.trunc(Number(config_res.get('max_worker_processes')));
-  const lock_process_count =
-    actual_max_connections +
-    max_worker_processes +
-    Math.trunc(Number(config_res.get('autovacuum_max_workers'))) +
-    Math.trunc(Number(config_res.get('max_wal_senders')));
-  const lock_memory_envelope =
-    Math.trunc(Number(config_res.get('max_locks_per_transaction'))) * lock_process_count * 270 +
-    Math.trunc(Number(config_res.get('max_pred_locks_per_transaction'))) *
-      actual_max_connections *
-      64;
+  const lock_memory_envelope = lockMemoryBytes(
+    actual_max_connections,
+    max_worker_processes,
+    Number(config_res.get(major_version >= 19 ? 'autovacuum_worker_slots' : 'autovacuum_max_workers')),
+    Number(config_res.get('max_wal_senders')),
+    Number(config_res.get('max_locks_per_transaction')),
+    Number(config_res.get('max_pred_locks_per_transaction')),
+    Number(config_res.get('max_prepared_transactions') ?? 0),
+  );
   const memory_envelope_bytes =
     numberOf(sizeFrom(config_res.get('shared_buffers'), SYS_PG)) +
     client_memory_envelope +
@@ -13360,7 +13753,6 @@ function makeConf(cpuCores, ramValue, options, data) {
     names.map((name) => `${name}=${config_res.get(name)}`).join(', ');
 
   const advisories = [];
-  const major_version = getMajorVersion(pg_version);
   const retention_setting = config_res.has('wal_keep_size') ? 'wal_keep_size' : 'wal_keep_segments';
 
   if (shared_buffers_part >= 0.35) {
@@ -13717,6 +14109,7 @@ function makeConf(cpuCores, ramValue, options, data) {
     );
   }
 
+  const { eol_dates: POSTGRESQL_EOL_DATES, support_horizon: SUPPORT_HORIZON } = rules.policy;
   const end_of_life_date = POSTGRESQL_EOL_DATES[pg_version] ?? null;
   const [horizon_year, horizon_remainder] = [
     SUPPORT_HORIZON.slice(0, SUPPORT_HORIZON.indexOf('-')),
@@ -14059,20 +14452,42 @@ function makeConf(cpuCores, ramValue, options, data) {
   }
 
   if (config_res.has('io_method')) {
+    const workerSetting = config_res.has('io_workers') ? 'io_workers' : 'io_max_workers';
+    const workers = config_res.get(workerSetting);
+    const scope = workerSetting === 'io_workers'
+      ? `The ${workers} workers serve every backend`
+      : `The pool scales from io_min_workers=${config_res.get('io_min_workers')} ` +
+        `to ${workers} workers. PostgreSQL sizes io_max_concurrency at startup`;
     advisories.push(
       advisory(
         'io_method_worker_assumed',
         'assumption',
-        `io_method=${config_res.get('io_method')} with io_workers=` +
-          `${config_res.get('io_workers')}: PostgreSQL 18 runs asynchronous I/O through ` +
+        `io_method=${config_res.get('io_method')} with ${workerSetting}=` +
+          `${workers}: PostgreSQL ${pg_version} runs asynchronous I/O through ` +
           'worker processes on every platform, while io_uring needs a build with ' +
           '--with-liburing and a kernel that permits it, neither of which this run ' +
-          `can see. The ${config_res.get('io_workers')} workers serve every backend, and ` +
+          `can see. ${scope}, and ` +
           `effective_io_concurrency=${config_res.get('effective_io_concurrency')} bounds ` +
           'the reads each backend keeps in flight; watch pg_stat_io before raising ' +
-          'io_workers.',
+          `${workerSetting}.`,
         'io_method',
         config_res.get('io_method'),
+      ),
+    );
+  }
+
+  const parallelVacuum = config_res.get('autovacuum_max_parallel_workers');
+  if (Number(parallelVacuum) > 0) {
+    advisories.push(
+      advisory(
+        'parallel_autovacuum_shared_pool',
+        'info',
+        `autovacuum_max_parallel_workers=${parallelVacuum} limits each autovacuum ` +
+          'worker during index vacuum and cleanup. These workers share ' +
+          `max_parallel_workers=${config_res.get('max_parallel_workers')} with queries ` +
+          'and maintenance. Check pg_stat_progress_vacuum and query latency under load.',
+        'autovacuum_max_parallel_workers',
+        parallelVacuum,
       ),
     );
   }
@@ -14157,9 +14572,9 @@ function makeConf(cpuCores, ramValue, options, data) {
     active_query_sessions: actual_active_sessions,
     available_ram_bytes: Math.trunc(total_ram_in_bytes),
     autovacuum_worker_budget: autovacuum_workers,
-    autovacuum_naptime,
-    autovacuum_analyze_scale_factor,
-    autovacuum_vacuum_scale_factor,
+    autovacuum_naptime: (config_res.get('autovacuum_naptime')),
+    autovacuum_analyze_scale_factor: Number(config_res.get('autovacuum_analyze_scale_factor')),
+    autovacuum_vacuum_scale_factor: Number(config_res.get('autovacuum_vacuum_scale_factor')),
     checkpoint_timeout_seconds,
     client_memory_envelope_bytes: Math.trunc(client_memory_envelope),
     connection_capacity,
@@ -14168,7 +14583,7 @@ function makeConf(cpuCores, ramValue, options, data) {
     disk_score: numberOf(pyRound(closureEnvironment.disk_scores, 4)),
     effective_io_concurrency,
     effective_cache_size_bytes: Math.trunc(effective_cache_size_bytes),
-    default_statistics_target,
+    default_statistics_target: Number(config_res.get('default_statistics_target')),
     statistics_resource_cap,
     statistics_size_multiplier,
     profile_1c_statistics_target,
@@ -14318,11 +14733,13 @@ const TIMEOUT_SECONDS = {
 
 function runSafetyInvariants({
   config_res,
+  major_version,
   synchronous_standby_names,
   pitr_enabled,
   replication_enabled,
   selected_profiles,
   extension_worker_reserve,
+  logical_subscription_count,
   mandatoryExtensions,
 }) {
   const get = (name, fallback) => (config_res.has(name) ? config_res.get(name) : fallback);
@@ -14361,6 +14778,14 @@ function runSafetyInvariants({
     Number(get('max_parallel_workers', config_res.get('max_parallel_workers_per_gather'))),
   );
   const max_logical_workers = asInt('max_logical_replication_workers', 0);
+  if (logical_subscription_count) {
+    const required = logical_subscription_count + Math.max(1, asInt('max_sync_workers_per_subscription'));
+    if (max_logical_workers < required + asInt('max_parallel_apply_workers_per_subscription')
+      || asInt('max_replication_slots') < required
+      || (major_version >= 18 && asInt('max_active_replication_origins') < required)) {
+      throw new PyValueError('Insufficient logical replication capacity for logical_subscription_count');
+    }
+  }
   const required_worker_processes =
     max_parallel_workers + max_logical_workers + extension_worker_reserve + 2;
   if (max_worker_processes < required_worker_processes) {
@@ -14382,6 +14807,13 @@ function runSafetyInvariants({
   }
   if (asInt('max_parallel_maintenance_workers', 0) > max_parallel_workers) {
     throw new PyValueError('max_parallel_maintenance_workers exceeds parallel worker capacity');
+  }
+  const vacuumDemand = asInt('autovacuum_max_parallel_workers') * asInt('autovacuum_max_workers');
+  if (vacuumDemand > Math.max(0, max_parallel_workers - 1)) {
+    throw new PyValueError('autovacuum_max_parallel_workers exceeds shared parallel budget');
+  }
+  if (asInt('io_min_workers') > asInt('io_max_workers')) {
+    throw new PyValueError('io_min_workers must not exceed io_max_workers');
   }
 
   const reserved_connection_total =
@@ -14437,16 +14869,19 @@ function runSafetyInvariants({
   ) {
     throw new PyValueError('io_combine_limit must not exceed io_max_combine_limit');
   }
-  if (
-    config_res.has('vacuum_buffer_usage_limit') &&
-    numberOf(sizeFrom(get('vacuum_buffer_usage_limit'), SYS_PG)) >
-      numberOf(sizeFrom(get('shared_buffers'), SYS_PG)) / 8
-  ) {
-    throw new PyValueError('vacuum_buffer_usage_limit must not exceed shared_buffers / 8');
+  if (config_res.has('vacuum_buffer_usage_limit')) {
+    const vacuumBytes = numberOf(sizeFrom(get('vacuum_buffer_usage_limit'), SYS_PG));
+    if (vacuumBytes > 0 && vacuumBytes < 128 * 1024) {
+      throw new PyValueError('vacuum_buffer_usage_limit must be zero or at least 128kB');
+    }
+    if (vacuumBytes > Math.max(128 * 1024, numberOf(sizeFrom(get('shared_buffers'), SYS_PG)) / 8)) {
+      throw new PyValueError('vacuum_buffer_usage_limit must not exceed shared_buffers / 8');
+    }
   }
   if (selected_profiles.includes('profile_1c')) {
-    if (asInt('max_locks_per_transaction') < 512) {
-      throw new PyValueError('profile_1c requires at least 512 locks per transaction');
+    const minimumLocks = major_version >= 19 ? 1024 : 512;
+    if (asInt('max_locks_per_transaction') < minimumLocks) {
+      throw new PyValueError(`profile_1c requires at least ${minimumLocks} locks per transaction`);
     }
     if (asInt('max_parallel_workers_per_gather') !== 0) {
       throw new PyValueError('profile_1c requires parallel query execution to be disabled');
@@ -14556,11 +14991,11 @@ function parseConfText(text) {
     const line = stripConfComment(rawLine).trim();
     if (!line) continue;
     const match = CONF_ASSIGNMENT.exec(line);
-    if (match === null || CONF_DIRECTIVES.has(match[1])) {
+    if (match === null || CONF_DIRECTIVES.has(match[1].toLowerCase())) {
       skipped += 1;
       continue;
     }
-    entries.set(match[1], { value: unquoteConfValue(match[2]), unit: null });
+    entries.set(match[1].toLowerCase(), { value: unquoteConfValue(match[2]), unit: null });
   }
   return { entries, skipped };
 }
@@ -14645,7 +15080,7 @@ function parseDelimitedText(text, delimiter) {
     let unit = null;
     if (columns.unit !== null) unit = cells[columns.unit] || null;
     else if (cells.length > 2 && UNIT_PATTERN.test(cells[2])) unit = cells[2];
-    entries.set(name, { value, unit });
+    entries.set(name.toLowerCase(), { value, unit });
   }
   return { entries, skipped, header };
 }
@@ -14731,6 +15166,8 @@ function normalizeSettingValue(rawValue, sourceUnit, metadata) {
       : text;
   }
 
+  if (vartype === 'integer' && /^0[0-7]+$/.test(text)) return numericKey(Number.parseInt(text, 8));
+  if (vartype === 'integer' && /^0x[0-9a-f]+$/i.test(text)) return numericKey(Number.parseInt(text, 16));
   const match = NUMERIC_PATTERN.exec(text);
   if (match === null) return text;
   const amount = Number(match[1]);

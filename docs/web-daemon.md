@@ -320,7 +320,11 @@ PG_DIAG_SERVICE_INTEGRATION=1 PG_DIAG_SERVICE_LOAD_TESTS=1 pytest -q -s tests/in
 
 The integration tests create their own temporary local PostgreSQL cluster and
 stop it afterwards. They default to `/usr/lib/postgresql/18/bin`; set
-`PG_DIAG_SERVICE_PG_BIN` for another installation. They test actual lock waits,
+`PG_DIAG_SERVICE_PG_BIN` to select another installation such as
+`/usr/lib/postgresql/19/bin`. This directory also takes precedence in the
+test PATH so `pg_config` locates a matching `pg_controldata`. The full-report
+test creates `pg_buffercache` in its temporary database and checks the archived
+items for errors. The service tests cover actual lock waits,
 visibility, a triggered snapshots report, concurrent collectors, owner death
 and disappearance of the terminated collector's PostgreSQL connection. Inventory
 coverage starts a second cluster and verifies each server's version and slots.

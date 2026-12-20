@@ -478,6 +478,28 @@ def test_sql_non_timeout_cancel_is_not_classified_as_timeout(
     assert item["diagnostics"][0]["failure_kind_evidence"] == "sqlstate"
 
 
+@pytest.mark.parametrize(("source", "status"), [
+    ("cluster.pending_restart_settings", "unsupported"),
+    ("cluster.configuration_file_errors", "unsupported"),
+    ("cluster.server_version", "error"),
+])
+def test_restricted_file_settings_only_marks_dependent_items_unavailable(tmp_path, source, status):
+    content = SimpleNamespace(
+        path=tmp_path, query_catalog={"query_catalog": {"sql_root": "queries"}}, report={},
+    )
+    (tmp_path / "queries").mkdir()
+    (tmp_path / "queries/sample.sql").write_text("select 1")
+    planned = PlannedItem(
+        item_id=source, section_id="cluster", item_key="file", title="File settings",
+        source_kind="query", status="planned", source_id=source, sql_file="sample.sql",
+    )
+    error = RuntimeError("permission denied for view pg_file_settings")
+    error.sqlstate = "42501"
+    item = asyncio.run(execute_query_item(content, TimeoutConn(FailurePrepared(error)), planned))
+    assert item["collection_status"] == status
+    assert "permission denied" in item["reason"]
+
+
 def test_sql_query_does_not_set_runtime_guards(tmp_path) -> None:
     queries = tmp_path / "queries"
     queries.mkdir()
@@ -834,3 +856,28 @@ def test_empty_sql_result_with_risk_level_column_is_ok_severity(tmp_path) -> Non
 
     assert item["collection_status"] == "empty"
     assert item["severity_level"] == "ok"
+
+
+@pytest.mark.parametrize("rows,missing", [([[None, None]], True), ([[0, None]], False), ([], False)])
+def test_extension_column_status_uses_counter_not_nullable_ratio(tmp_path, rows, missing) -> None:
+    queries = tmp_path / "queries"
+    queries.mkdir()
+    (queries / "sample.sql").write_text("select null as counter, null as share")
+    content = SimpleNamespace(
+        path=tmp_path, query_catalog={"query_catalog": {"sql_root": "queries"}}, report={},
+    )
+    status = {"status": "unsupported", "reason": "optional extension column is absent"}
+    planned = PlannedItem(
+        item_id="test.sample", section_id="test", item_key="sample", title="Plan counts",
+        source_kind="query", status="planned", source_id="test.sample", sql_file="sample.sql",
+        source_metadata={"column_statuses": {
+            name: {**status, "when_null": "counter"} for name in ("counter", "share")
+        }},
+    )
+    conn = TimeoutConn(RowsPrepared(["counter", "share"], rows))
+    item = asyncio.run(execute_query_item(content, conn, planned))
+    expected = {"counter": status, "share": status} if missing else {}
+    assert item["collection_status"] == ("ok" if rows else "empty")
+    assert item["result"].get("column_statuses", {}) == expected
+    assert item["source_metadata"]["column_statuses"] == expected
+    assert planned.source_metadata["column_statuses"]["counter"]["when_null"] == "counter"

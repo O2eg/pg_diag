@@ -16,7 +16,8 @@ This instruction belongs to report item `snapshot_delta_workload.index_usage_del
 - This item proves recent activity for comparable candidates; it cannot prove an index is safe to drop when absent.
 
 ## Interval coverage
-- Database-wide reset epoch and counter decreases are checked; single-index resets have no exposed timestamp.
+- PostgreSQL 19+ checks the reset time of each index independently.
+- Earlier versions check the database reset time and counter decreases. A local reset followed by rapid growth can escape detection.
 - OID identity prevents overload/name collisions and survives renames.
 - Top-200 membership changes are informational unmatched coverage.
 

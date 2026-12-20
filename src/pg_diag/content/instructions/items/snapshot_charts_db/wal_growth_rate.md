@@ -3,6 +3,7 @@
 This instruction belongs to report item `snapshot_charts_db.wal_growth_rate`. The item is backed by `wal.growth_rate` (snapshot metric).
 
 ## What this item shows
+- On PostgreSQL 19 the second line shows bytes/s from full-page images (FPI), already included in the total. Compare peaks with checkpoint timing. Each rate uses the elapsed time between adjacent samples.
 - WAL bytes generated per second over time.
 - Cluster-wide write-ahead-log production rate; it is not attributable to the connected database.
 
@@ -18,7 +19,7 @@ This instruction belongs to report item `snapshot_charts_db.wal_growth_rate`. Th
 - Large transactions.
 
 ## Automatic evaluation
-- The source is cluster-wide `pg_stat_wal`; counter decreases after a stats reset become missing points.
+- A changed `pg_stat_wal.stats_reset` leaves a gap even if the new counters surpass the previous values. Counter decreases also leave gaps.
 - No fixed severity is assigned because archive and replication capacity define the safe rate.
 
 ## Related report items

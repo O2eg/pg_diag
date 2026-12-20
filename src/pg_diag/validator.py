@@ -1132,6 +1132,7 @@ def _validate_query_manifests(content: ContentPack, issues: list[ValidationIssue
                 continue
             variant_id = variant.get("id", f"variant[{index}]")
             variant_location = f"{location}.variants.{variant_id}"
+            _validate_display_options(variant, issues, variant_location)
             if not isinstance(variant.get("id"), str) or not str(variant.get("id") or "").strip():
                 _issue(issues, "variant", "Variant id must be a non-empty string", variant_location)
             elif variant["id"] in variant_ids:
@@ -1192,6 +1193,9 @@ def _validate_query_manifests(content: ContentPack, issues: list[ValidationIssue
                         not in {"timeout", "error", "permission_denied", "unavailable", "unsupported"}
                         or not isinstance(status.get("reason"), str)
                         or not status["reason"].strip()
+                        or ("when_null" in status and (
+                            not isinstance(status["when_null"], str) or not status["when_null"].strip()
+                        ))
                     ):
                         _issue(
                             issues,

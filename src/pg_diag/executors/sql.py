@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import time
 from pathlib import Path
@@ -312,6 +312,20 @@ async def execute_query_item(
     status = "ok" if rows else "empty"
     result = {"kind": "table", "columns": columns, "rows": rows, "row_count": len(rows)}
     column_statuses = planned.source_metadata.get("column_statuses") or {}
+    if any("when_null" in status for status in column_statuses.values()):
+        # Extension versions can differ on the same PostgreSQL major. Resolve
+        # conditional statuses before the endpoint metadata reaches the metrics.
+        indexes = {column["name"]: i for i, column in enumerate(columns)}
+        column_statuses = {
+            name: {"status": status["status"], "reason": status["reason"]}
+            for name, status in column_statuses.items()
+            if "when_null" not in status
+            or (rows and all(row[indexes[status["when_null"]]] is None for row in rows))
+        }
+        planned = replace(
+            planned,
+            source_metadata={**planned.source_metadata, "column_statuses": column_statuses},
+        )
     if column_statuses:
         result["column_statuses"] = column_statuses
     return item_from_plan(
@@ -537,6 +551,13 @@ def evaluate_table_findings(
 
 def _classify_sql_error(exc: Exception, planned: PlannedEntry) -> str:
     name = exc.__class__.__name__
+    # pg_monitor alone cannot read pg_file_settings. Keep the access
+    # diagnostic visible, without treating unavailable file inspection as a
+    # failed collection or suppressing permission errors for other queries.
+    if getattr(exc, "sqlstate", None) == "42501" and planned.source_id in {
+        "cluster.pending_restart_settings", "cluster.configuration_file_errors",
+    }:
+        return "unsupported"
     if "FeatureNotSupported" in name:
         return "unsupported"
     if _is_missing_optional_source_shape(exc, planned):

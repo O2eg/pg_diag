@@ -16,8 +16,8 @@ This instruction belongs to report item `snapshot_delta_workload.table_scan_delt
 - The dual threshold avoids classifying a few large scans or many scans of a tiny table from only one signal. It is a review prompt, not an instruction to create an index.
 
 ## Interval coverage
-- `(datid, relid)` identity, database reset epoch, counter decreases, and bounded-selection behavior match `Table DML Delta`.
-- Single-table resets that regrow beyond the starting value cannot be proven because PostgreSQL exposes no per-table reset timestamp.
+- The key is `(datid, relid)`. PostgreSQL 19+ checks the table and each contributing index. A change to the set of indexes invalidates the interval.
+- Earlier versions check the database reset time and counter decreases. A local reset followed by rapid growth can escape detection.
 
 ## Common fault causes
 - Missing/ineffective index, low-selectivity predicate, deliberate batch scan, small lookup table, or reset/selection churn.

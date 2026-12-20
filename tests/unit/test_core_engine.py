@@ -1439,7 +1439,7 @@ def test_item_types_classify_every_report_item(content_path: Path) -> None:
     assert sum(counts.values()) == len(available_report_item_ids(content))
     assert by_source[("script", "text")] == 10
     assert by_source[("python", "chart")] == 3  # declared in python.yaml
-    assert by_source[("metric", "delta")] == 32
+    assert by_source[("metric", "delta")] == 33
     assert by_source[("metric", "chart")] + by_source[("python", "chart")] == counts["chart"]
     assert not any(kind == "query" and item_type != "table" for kind, item_type in by_source)
 
@@ -1480,7 +1480,7 @@ def test_item_type_filter_intersects_with_tags_and_ids(content_path: Path) -> No
         collection_mode=runtime_config.LOCAL_COLLECTION_MODE,
         item_type="delta",
     )
-    assert charts_in_one_shot.selected_item_count == 32
+    assert charts_in_one_shot.selected_item_count == 33
     assert charts_in_one_shot.targets == ()
 
     mismatch = collection_requirements(

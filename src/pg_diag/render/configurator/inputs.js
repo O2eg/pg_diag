@@ -171,9 +171,9 @@
       const version = /PostgreSQL\s+(\d+)(?:\.(\d+))?/.exec(String(runtime.server_version || ""));
       if (version) major = Number(version[1]) >= 10 ? version[1] : version[1] + "." + version[2];
     }
-    if (["9.6", "10", "11", "12", "13", "14", "15", "16", "17", "18"].includes(major))
+    if (["9.6", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19"].includes(major))
       put("pg_version", major, ["overview.pg_settings"], "Collected server major version.");
-    else missing.push("Supported PostgreSQL version (9.6 or 10–18)");
+    else missing.push("Supported PostgreSQL version (9.6 or 10–19)");
     const serverPlatform = text(items["os.kernel_version"]) + " " + String(runtime.server_version || "");
     if (/\bLinux\b/i.test(serverPlatform)) put("platform", "LINUX", ["os.kernel_version"], "Database server platform.");
     else if (/\b(Windows|mingw|Visual C\+\+)\b/i.test(serverPlatform)) put("platform", "WINDOWS", ["os.kernel_version"], "Database server platform.");
@@ -205,6 +205,15 @@
     if (setting("synchronous_standby_names") !== undefined)
       put("synchronous_standby_names", setting("synchronous_standby_names"), ["overview.pg_settings"], "Keep the current synchronous standby requirement.");
     const slots = table("replication.replication_slots");
+    // A publisher may have no local subscriptions. REPACK uses its own
+    // temporary logical slots and does not imply a replication workload.
+    const logicalPublisher = slots.some(s => s.slot_type === "logical" &&
+      !(s.plugin === "pgrepack" && s.temporary === true));
+    if (Number(major) >= 19 && walLevel === "replica" && (logicalPublisher ||
+        (!slots.length && setting("effective_wal_level") === "logical"))) {
+      put("replication_mode", "logical", ["overview.pg_settings", "replication.replication_slots"],
+        "Logical decoding on a PostgreSQL 19+ publisher can be active with wal_level=replica.", "inferred");
+    }
     const physicalSlots = new Set(slots.filter(r => r.slot_type === "physical").map(r => r.slot_name)).size;
     // A slot and its sender are the same replica, so do not sum these counts.
     const senders = new Set(table("replication.physical_replication").filter(r => r.pid != null &&
@@ -223,7 +232,8 @@
     if (segment) put("wal_segment_size", bytes(segment), ["overview.pg_settings"], "Actual WAL segment size of this cluster.");
     const walItem = items["snapshot_charts_db.wal_growth_rate"], walResult = walItem?.result;
     if (walItem?.collection_status === "ok" && walResult?.kind === "chart") {
-      const rates = (walResult.series || []).flatMap(s => /^(bytes\/s|B\/s)$/.test(s.unit || walResult.chart?.unit || "")
+      const rates = (walResult.series || []).filter(s => !s.name || /^wal\b/i.test(s.name))
+        .flatMap(s => /^(bytes\/s|B\/s)$/.test(s.unit || walResult.chart?.unit || "")
         ? (s.points || []).map(p => positive(p.value)).filter(v => v !== null) : []);
       if (rates.length) put("peak_wal_rate", bytes(Math.ceil(rates.reduce((a, b) => Math.max(a, b), 0))), ["snapshot_charts_db.wal_growth_rate"],
         "Largest measured interval WAL rate; future bursts can exceed this collection window.");

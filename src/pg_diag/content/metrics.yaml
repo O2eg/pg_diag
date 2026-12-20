@@ -392,6 +392,23 @@ metrics:
       kind: stacked_area
       unit: sessions
 
+  locks.wait_time_rate:
+    title: Lock Wait Time By Type
+    database_scope: all_databases
+    source_query: metrics.lock_wait_time_rate
+    targets: [db]
+    requires_collection: every_snapshot
+    partition_by: [dimensions.locktype]
+    epoch_refs: [dimensions.stats_reset]
+    series:
+      - name_from_ref: dimensions.locktype
+        value_ref: counters.wait_time_ms
+        transform: rate
+        unit: ms/s
+    chart:
+      kind: stacked_column
+      unit: ms/s
+
   wal.growth_rate:
     title: WAL Growth Rate
     source_query: metrics.wal_growth_rate
@@ -399,13 +416,20 @@ metrics:
     requires_collection: every_snapshot
     partition_by:
       - dimensions.scope
+    epoch_refs: [dimensions.stats_reset]
     series:
       - name: wal bytes
         value_ref: counters.wal_bytes
         transform: rate
         unit: bytes/s
+      - name: full-page image bytes
+        value_ref: counters.wal_fpi_bytes
+        transform: rate
+        optional: true
+        unit: bytes/s
     chart:
-      kind: area
+      kind: line
+      series_order: configured
       unit: bytes/s
 
   io.read_write_rate:
@@ -740,6 +764,7 @@ metrics:
     title: Top Tables By Tuple Access Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_tuple_access_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -758,6 +783,7 @@ metrics:
     title: Top Tables By Sequential Tuple Read Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_seq_read_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -776,6 +802,7 @@ metrics:
     title: Top Tables By Index Fetch Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_index_fetch_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -794,6 +821,7 @@ metrics:
     title: Top Tables By DML Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_dml_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -812,6 +840,7 @@ metrics:
     title: Top Tables By Insert Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_insert_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -830,6 +859,7 @@ metrics:
     title: Top Tables By Update Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_update_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -848,6 +878,7 @@ metrics:
     title: Top Tables By Delete Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_delete_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -866,6 +897,7 @@ metrics:
     title: Top Tables By HOT Update Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_hot_update_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -884,6 +916,7 @@ metrics:
     title: Top Tables By Heap Block Read Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_heap_read_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -902,6 +935,7 @@ metrics:
     title: Top Tables By Index Block Read Rate
     database_scope: current_database
     source_query: metrics.objects_tables_top_index_block_read_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -920,6 +954,7 @@ metrics:
     title: Top Indexes By Scan Rate
     database_scope: current_database
     source_query: metrics.objects_indexes_top_scan_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -938,6 +973,7 @@ metrics:
     title: Top Indexes By Tuple Read Rate
     database_scope: current_database
     source_query: metrics.objects_indexes_top_tuple_read_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -956,6 +992,7 @@ metrics:
     title: Top Indexes By Tuple Fetch Rate
     database_scope: current_database
     source_query: metrics.objects_indexes_top_tuple_fetch_rate
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -974,6 +1011,7 @@ metrics:
     title: Top Indexes By Tuples Read Per Scan
     database_scope: current_database
     source_query: metrics.objects_indexes_top_reads_per_scan
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -994,6 +1032,7 @@ metrics:
     title: Top Indexes By Heap Fetches Per Scan
     database_scope: current_database
     source_query: metrics.objects_indexes_top_fetches_per_scan
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -1014,6 +1053,7 @@ metrics:
     title: Top Indexes By Tuples Read Per Heap Fetch
     database_scope: current_database
     source_query: metrics.objects_indexes_top_reads_per_fetch
+    epoch_refs: [dimensions.counter_epoch]
     targets: [db]
     requires_collection: every_snapshot
     top_n:
@@ -1451,6 +1491,16 @@ metrics:
           value_ref: counters.rows
           transform: delta
           pg_type: float8
+        - {name: generic_plan_calls_delta, value_ref: counters.generic_plan_calls, transform: delta, pg_type: int8, unit: count, optional: true}
+        - {name: custom_plan_calls_delta, value_ref: counters.custom_plan_calls, transform: delta, pg_type: int8, unit: count, optional: true}
+        - name: generic_plan_pct
+          transform: delta_ratio
+          numerator_ref: counters.generic_plan_calls
+          denominator_refs: [counters.generic_plan_calls, counters.custom_plan_calls]
+          scale: 100
+          pg_type: float8
+          unit: percent
+          optional: true
 
   statements.io_delta:
     title: SQL Shared I/O Delta
@@ -1593,7 +1643,7 @@ metrics:
         direction: desc
     table:
       key_refs: [dimensions.database_id, dimensions.relation_id]
-      epoch_refs: [dimensions.database_stats_reset]
+      epoch_refs: [dimensions.counter_epoch]
       limit: 50
       sort:
         column: total_dml_delta
@@ -1670,7 +1720,7 @@ metrics:
               value: 10000
     table:
       key_refs: [dimensions.database_id, dimensions.relation_id]
-      epoch_refs: [dimensions.database_stats_reset]
+      epoch_refs: [dimensions.counter_epoch]
       limit: 50
       sort:
         column: seq_tup_read_delta
@@ -1734,7 +1784,7 @@ metrics:
         direction: desc
     table:
       key_refs: [dimensions.database_id, dimensions.relation_id]
-      epoch_refs: [dimensions.database_stats_reset]
+      epoch_refs: [dimensions.counter_epoch]
       limit: 50
       sort:
         column: total_blks_read_delta
@@ -1794,7 +1844,7 @@ metrics:
         direction: desc
     table:
       key_refs: [dimensions.database_id, dimensions.index_id]
-      epoch_refs: [dimensions.database_stats_reset]
+      epoch_refs: [dimensions.counter_epoch]
       limit: 50
       sort:
         column: idx_scan_delta
@@ -1862,7 +1912,7 @@ metrics:
         direction: desc
     table:
       key_refs: [dimensions.database_id, dimensions.function_id]
-      epoch_refs: [dimensions.database_stats_reset]
+      epoch_refs: [dimensions.counter_epoch]
       limit: 50
       sort:
         column: total_time_ms_delta
@@ -2102,6 +2152,25 @@ metrics:
         - {name: buffers_written_delta, value_ref: counters.buffers_written, transform: delta, pg_type: float8}
         - {name: slru_written_delta, value_ref: counters.slru_written, transform: delta, pg_type: float8}
 
+  locks.waits_delta:
+    title: Lock Waits Delta
+    database_scope: all_databases
+    source_query: metrics.lock_waits_delta
+    targets: [db]
+    requires_collection: window_endpoints
+    result: table
+    display: {default_sort: {column: wait_time_ms_delta, direction: desc}}
+    table:
+      key_refs: [dimensions.locktype]
+      epoch_refs: [dimensions.stats_reset]
+      sort: {column: wait_time_ms_delta, direction: desc}
+      columns:
+        - {name: locktype, role: key, key_index: 0, pg_type: text}
+        - {name: waits_delta, value_ref: counters.waits, transform: delta, pg_type: int8, unit: count}
+        - {name: wait_time_ms_delta, value_ref: counters.wait_time_ms, transform: delta, pg_type: float8, unit: milliseconds}
+        - {name: mean_wait_ms, numerator_ref: counters.wait_time_ms, denominator_ref: counters.waits, transform: delta_ratio, pg_type: float8, unit: milliseconds}
+        - {name: fastpath_exceeded_delta, value_ref: counters.fastpath_exceeded, transform: delta, pg_type: int8, unit: count}
+
   wal.activity_delta:
     title: WAL Activity Delta
     database_scope: all_databases
@@ -2122,6 +2191,9 @@ metrics:
         - {name: wal_fpi_delta, value_ref: counters.wal_fpi, transform: delta, pg_type: float8}
         - {name: wal_bytes_delta, value_ref: counters.wal_bytes, transform: delta, pg_type: float8}
         - {name: wal_bytes_per_sec, value_ref: counters.wal_bytes, transform: rate, pg_type: float8}
+        - {name: wal_fpi_bytes_delta, value_ref: counters.wal_fpi_bytes, transform: delta, pg_type: numeric, unit: bytes, optional: true}
+        - {name: wal_fpi_bytes_per_sec, value_ref: counters.wal_fpi_bytes, transform: rate, pg_type: float8, unit: bytes/s, optional: true}
+        - {name: wal_fpi_pct, numerator_ref: counters.wal_fpi_bytes, denominator_ref: counters.wal_bytes, transform: delta_ratio, scale: 100, pg_type: float8, unit: percent, optional: true}
         - {name: wal_buffers_full_delta, value_ref: counters.wal_buffers_full, transform: delta, pg_type: float8}
 
   objects.table_maintenance_delta:
@@ -2135,7 +2207,7 @@ metrics:
       default_sort: {column: maintenance_count_delta, direction: desc}
     table:
       key_refs: [dimensions.database_id, dimensions.relation_id]
-      epoch_refs: [dimensions.database_stats_reset]
+      epoch_refs: [dimensions.counter_epoch]
       limit: 50
       sort: {column: maintenance_count_delta, direction: desc}
       columns:

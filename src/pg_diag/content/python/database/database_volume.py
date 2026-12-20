@@ -133,7 +133,8 @@ select
   (select count(*)::int8 from pg_catalog.pg_extension) as extensions,
   (select count(*)::int8 from pg_catalog.pg_event_trigger) as event_triggers,
   (select count(*)::int8 from pg_catalog.pg_publication) as publications,
-  (select count(*)::int8 from pg_catalog.pg_subscription) as subscriptions,
+  (select count(*)::int8 from pg_catalog.pg_subscription
+   where subdbid = (select oid from pg_catalog.pg_database where datname = current_database())) as subscriptions,
   (select count(*)::int8 from pg_catalog.pg_foreign_data_wrapper) as foreign_data_wrappers,
   (select count(*)::int8 from pg_catalog.pg_foreign_server) as foreign_servers,
   (select count(*)::int8

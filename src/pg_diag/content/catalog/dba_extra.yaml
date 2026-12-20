@@ -219,7 +219,11 @@ queries:
         sql_file: wal/stat_wal_pg14_pg17.sql
       - id: wal_stat_wal_pg18_plus
         min_pg_version: 180000
+        max_pg_version: 189999
         sql_file: wal/stat_wal.sql
+      - id: wal_stat_wal_pg19
+        min_pg_version: 190000
+        sql_file: wal/stat_wal_pg19.sql
 
   wal.archiver:
     title: WAL Archiver
@@ -347,6 +351,9 @@ queries:
     database_scope: current_database
     group: Maintenance Progress
     main_view: pg_stat_progress_vacuum
+    evaluation:
+      summary_title: VACUUM entered failsafe mode
+      recommendation: Check transaction and multixact ages, freeze progress and horizon blockers. Avoid interrupting wraparound protection.
     description: Running VACUUM and autovacuum operations with heap/index progress.
     source: queries_collection/pg_stat_progress_vacuum_pg_vacuum_progress.md
     display:
@@ -363,7 +370,11 @@ queries:
         sql_file: progress/vacuum_progress_pg14_pg16.sql
       - id: progress_vacuum_pg17_plus
         min_pg_version: 170000
+        max_pg_version: 189999
         sql_file: progress/vacuum_progress_pg17_plus.sql
+      - id: progress_vacuum_pg19
+        min_pg_version: 190000
+        sql_file: progress/vacuum_progress_pg19.sql
 
   progress.create_index:
     title: Create Index Progress
@@ -386,11 +397,11 @@ queries:
         sql_file: progress/create_index_progress.sql
 
   progress.cluster:
-    title: Cluster Progress
+    title: CLUSTER, VACUUM FULL and REPACK Progress
     database_scope: current_database
     group: Maintenance Progress
     main_view: pg_stat_progress_cluster
-    description: Running CLUSTER and VACUUM FULL operations.
+    description: Running CLUSTER and VACUUM FULL operations, plus REPACK on PostgreSQL 19 and later.
     display:
       default_sort:
         column: query_age_seconds
@@ -403,7 +414,11 @@ queries:
     variants:
       - id: progress_cluster_pg14_plus
         min_pg_version: 120000
+        max_pg_version: 189999
         sql_file: progress/cluster_progress.sql
+      - id: progress_repack_pg19_plus
+        min_pg_version: 190000
+        sql_file: progress/cluster_progress_pg19.sql
 
   progress.copy:
     title: Copy Progress

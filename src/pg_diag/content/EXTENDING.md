@@ -15,11 +15,17 @@ and derived snapshot tables.
 
 ## Before You Start
 
-- PostgreSQL versions 10 through 18 are supported. New SQL variants should use
+- PostgreSQL versions 10 through 19 are supported. New SQL variants should use
   `min_pg_version: 100000` unless the source view exists only in a newer major
   version.
 - `report.yaml` must stay lightweight. Do not describe table columns in report
   layout; table headers come from the actual SQL result.
+- A variant may override `display.default_sort` when its preferred sort column
+  exists only on newer releases. The selected display replaces the query default.
+- A variant's `column_statuses` entry can specify `when_null` with a counter
+  column name. Use this only for extension features whose supported counters
+  always have a value, including zero. The status applies when the result has
+  rows and every value of that counter is null.
 - Every visible report item needs a Markdown instruction file under
   `instructions/items/<section>/<item>.md`.
 - Every report item needs at least one tag from
@@ -57,7 +63,7 @@ Preview the selected execution plan:
 
 ```bash
 pg-diag explain-plan \
-  --pg-version 180000 \
+  --pg-version 190000 \
   --run-mode snapshots \
   --collection-mode local
 ```
@@ -472,8 +478,11 @@ declare exactly one of `numerator_ref`/`numerator_refs` and exactly one of
 chart window; its raw rows are not persisted in the artifact snapshot array.
 
 Repeated counter charts may declare top-level `epoch_refs`. Every referenced
-reset marker must remain equal across adjacent samples; an epoch change creates
-an invalid-coverage gap instead of a misleading delta or rate.
+reset marker must remain equal across the samples being compared. Top-N charts
+apply this check before ranking both interval and first/last values, including
+ratios. For PostgreSQL 19 object statistics, use the object's own `stats_reset`
+even when it is null. A database marker can change when a different object
+resets. For aggregate counters include all contributing reset markers.
 
 ## Add A Local Bash Item
 
@@ -749,5 +758,5 @@ Run:
 
 ```bash
 pg-diag validate
-pg-diag explain-plan --pg-version 180000 --run-mode snapshots --collection-mode local
+pg-diag explain-plan --pg-version 190000 --run-mode snapshots --collection-mode local
 ```

@@ -7,8 +7,10 @@ select
   si.schemaname,
   si.relname,
   si.indexrelname,
-  (select stats_reset from pg_stat_database where datname = current_database())
-    as database_stats_reset,
+  case when current_setting('server_version_num')::int >= 190000
+    then (to_jsonb(si)->>'stats_reset')::timestamptz
+    else (select stats_reset from pg_stat_database where datname = current_database())
+  end as counter_epoch,
   si.idx_scan::int8 as idx_scan,
   si.idx_tup_read::int8 as idx_tup_read,
   si.idx_tup_fetch::int8 as idx_tup_fetch,

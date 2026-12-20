@@ -15,7 +15,8 @@ This instruction belongs to report item `snapshot_delta_workload.function_time_d
 - Data exists only for function types enabled by `track_functions`; inlined SQL functions may not be represented as expected.
 
 ## Interval coverage
-- Database-wide reset epoch and counter decreases are checked. A single-function reset has no timestamp and can evade detection if counters regrow above the start.
+- PostgreSQL 19+ checks the reset time of each function independently.
+- Earlier versions check the database reset time and counter decreases. A local reset followed by rapid growth can escape detection.
 - OID identity distinguishes overloads and survives renames; drop/recreate or bounded Top-100 churn becomes unmatched coverage.
 
 ## Common fault causes

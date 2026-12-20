@@ -5,8 +5,7 @@ select
   st.relid,
   st.schemaname,
   st.relname,
-  (select stats_reset from pg_stat_database where datname = current_database())
-    as database_stats_reset,
+  (select stats_reset from pg_stat_database where datname = current_database()) as counter_epoch,
   st.seq_scan::int8 as seq_scan,
   st.seq_tup_read::int8 as seq_tup_read,
   -- pg_stat_all_tables sums index scans; the sum is NULL when no indexes exist.

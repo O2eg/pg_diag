@@ -661,6 +661,38 @@ def test_sample_sum_table_preserves_unknown_aggregates_as_null() -> None:
     assert result["rows"] == [[101, False, None, None, None]]
 
 
+@pytest.mark.parametrize("mode", ["first_last", "interval"])
+@pytest.mark.parametrize("operation", ["sum", "ratio"])
+@pytest.mark.parametrize(("start", "end", "reason"), [
+    ("old", "new", "epoch_changed"),
+    (None, "new", "invalid_value"),
+])
+def test_top_n_skips_reset_before_ranking_regrown_counters(mode, operation, start, end, reason):
+    metric = {
+        "epoch_refs": ["dimensions.counter_epoch"],
+        "top_n": {
+            "mode": mode, "operation": operation, "limit": 1,
+            "key_refs": ["name"], "label_refs": ["name"],
+            "value_refs": ["rows"], "denominator_ref": "calls",
+        },
+    }
+    samples = [
+        {"timestamp": "2026-07-05T00:00:00Z", "rows": [
+            {"name": "reset", "rows": 100, "calls": 1, "stamp": start},
+            {"name": "steady", "rows": 5, "calls": 1, "stamp": None},
+        ]},
+        {"timestamp": "2026-07-05T00:00:05Z", "rows": [
+            {"name": "reset", "rows": 200, "calls": 2, "stamp": end},
+            {"name": "steady", "rows": 15, "calls": 3, "stamp": None},
+        ]},
+    ]
+    result = build_chart_result(metric, samples, {"dimensions": {"counter_epoch": "stamp"}})
+    assert result["interval_coverage"]["counts"] == {"ok": 1, reason: 1}
+    [series] = result["series"]
+    assert series["name"] == "steady"
+    assert series["points"][0]["value"] == (5 if operation == "ratio" else 2)
+
+
 def test_top_n_interval_chart_joins_adjacent_snapshots_in_memory() -> None:
     metric = {
         "chart": {"kind": "stacked_column", "unit": "rows/s"},

@@ -3,6 +3,8 @@
 This instruction belongs to report item `sql_workload.top_sql_by_total_time`. The item is backed by `statements.top_by_total_time` (SQL query).
 
 ## What this item shows
+- With PostgreSQL 19 and pg_stat_statements 1.13+, `generic_plan_calls` and `custom_plan_calls` count executions by plan kind, including when planning-time tracking is off. `generic_plan_pct` uses their sum as denominator. Ordinary statements may have no classified calls and an undefined percentage.
+- Execution times cover all calls together. A high generic share alone cannot establish that a generic plan is slow.
 - Up to 50 current-database entries ranked by cumulative execution time, not by activity during the pg_diag capture window.
 - Full entry identity: database OID, user OID, query ID, and `toplevel`, plus the role label and representative SQL text; the database name is carried by the item title.
 - Calls, mean/max execution time, planning time, rows, shared/temp blocks, I/O timing, and WAL counters. PostgreSQL 17+ adds entry/min-max start timestamps; PostgreSQL 18 adds parallel-worker launch counters.

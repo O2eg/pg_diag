@@ -85,7 +85,7 @@
     findings,
     wal_generation(ctx) {
       const chartId = "snapshot_charts_db.wal_growth_rate", deltaId = "snapshot_delta_workload.wal_activity_delta";
-      let rate = chartMetric(ctx, chartId, "WAL generation", T.walBytesPerSec, "B/s");
+      let rate = chartMetric(ctx, chartId, "WAL generation", T.walBytesPerSec, "B/s", /^wal\b/i);
       if (rate === null) rate = rowMetric(ctx, deltaId, "wal_bytes_per_sec", "WAL generation in window", T.walBytesPerSec, "B/s");
       let score = rate;
       const delta = ctx.rows(deltaId);
@@ -169,6 +169,23 @@
         score = maxScore(score, rowMetric(ctx, id, "blocked_ms", "Longest lock wait", T.lockWaitMs, "ms"));
       }
       return maxScore(score, rowMetric(ctx, "activity_locks.blocking_lock_tree", "root_blocked_sessions", "Sessions held by the largest root blocker", T.blockedSessions, ""));
+    },
+    completed_waits(ctx) {
+      for (const [id, suffix, period] of [
+        ["snapshot_delta_workload.lock_waits_delta", "_delta", "in window"],
+        ["activity_locks.lock_statistics", "", "since reset"]
+      ]) {
+        const rows = ctx.rows(id);
+        const count = sumBy(rows, "waits" + suffix);
+        const time = sumBy(rows, "wait_time_ms" + suffix);
+        if (count !== null && time !== null) ctx.fact("Completed waits " + period, fmtNum(count, 0) + " / " + fmtNum(time, 2) + " ms");
+        const worst = maxBy(rows, "wait_time_ms" + suffix);
+        if (worst.value > 0) ctx.reason(worst.row.locktype + " accumulated the most wait time " + period, id);
+      }
+      const rate = totalStats(ctx, "snapshot_charts_db.lock_wait_time_rate");
+      if (rate) ctx.fact("Peak recorded wait time", fmtNum(rate.max, 2) + " ms/s");
+      ctx.missing("Only successful acquisitions after deadlock_timeout are counted. Compare with concurrency and latency before assessing impact.");
+      return null;
     },
     deadlocks(ctx) { return legacy(ctx, "locks", "Deadlocks are assessed by rate in the measured window; overlapping log/chart/delta observations are not added."); },
     lock_events(ctx) { return legacy(ctx, "locks", "Logged wait duration and timeout/cancellation events determine this direction's assessment."); },

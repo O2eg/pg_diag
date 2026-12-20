@@ -975,7 +975,7 @@ def test_item_type_selection_errors_are_reported_before_connecting(repo_root: Pa
 
     proc = run_cli(repo_root, "one-shot", "--collection-mode", "local", "--item-type", "delta")
     assert proc.returncode == 2
-    assert "none of the 32 selected items (--item-type delta) executes in one-shot mode" in proc.stderr
+    assert "none of the 33 selected items (--item-type delta) executes in one-shot mode" in proc.stderr
     assert "chart and delta items need snapshots" in proc.stderr
 
     proc = run_cli(repo_root, "one-shot", "--collection-mode", "remote-db-only", "--item-type", "text")

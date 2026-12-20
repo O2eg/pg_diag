@@ -4,6 +4,7 @@ This instruction belongs to report item `replication.publication_tables_replica_
 
 ## What this item shows
 - Tables included in publications of the connected database - explicitly, through `FOR TABLES IN SCHEMA` (PostgreSQL 15 and newer), or through `FOR ALL TABLES` - whose replica identity cannot support replicated `UPDATE` and `DELETE`: `REPLICA IDENTITY NOTHING`, or the default identity without a primary key.
+- On PostgreSQL 19+, `FOR ALL TABLES EXCEPT` excludes a named table or its whole partition tree from that publication. Another publication may still include the table.
 - Unlogged tables inside publications and tables with `REPLICA IDENTITY FULL`.
 - Explicitly published partitioned tables are expanded to their leaf partitions through `pg_inherits` (`publish_mode = partition`, `published_root` names the root), because UPDATE and DELETE are checked on the partition that stores the row; parents themselves are not listed.
 - For each finding: publication, publish mode, replica identity, primary key presence, replica identity index, persistence, and whether the publication publishes updates and deletes.

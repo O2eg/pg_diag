@@ -26,6 +26,7 @@ with workers as (
   from pg_catalog.pg_subscription s
   left join pg_catalog.pg_stat_subscription w on w.subid = s.oid
   left join pg_catalog.pg_stat_subscription_stats ss on ss.subid = s.oid
+  where s.subdbid = (select oid from pg_catalog.pg_database where datname = current_database())
 )
 select
   datname,

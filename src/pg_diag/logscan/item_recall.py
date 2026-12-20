@@ -124,7 +124,7 @@ ITEM_RECALL: dict[str, RecallClauses] = {
         [
             ["automatic vacuum of table"], ["automatic analyze of table"],
             ["automatic aggressive vacuum of table"],
-            [",VACUUM,"], [",ANALYZE,"], [",REINDEX,"],
+            [",VACUUM,"], [",ANALYZE,"], [",REINDEX,"], [",REPACK,"],
             ["autovacuum", "canceling"], ["to prevent wraparound"],
         ]
     ),

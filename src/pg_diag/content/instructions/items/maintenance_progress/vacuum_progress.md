@@ -5,7 +5,8 @@ This instruction belongs to report item `maintenance_progress.vacuum_progress`. 
 ## What this item shows
 - A one-time, current-database snapshot of regular VACUUM and autovacuum rows visible in `pg_stat_progress_vacuum` when the report starts.
 - Database/relation OIDs and names, backend/mode, state/wait, phase, heap scan/vacuum progress, index cycles, command age, and bounded query text.
-- PostgreSQL 10-16 dead-tuple item counts versus PostgreSQL 17+ byte/item/index progress fields.
+- PostgreSQL 10-16 report dead-tuple item counts. PostgreSQL 17+ report byte, item and index progress.
+- PostgreSQL 19 separates `started_by` (manual, autovacuum, autovacuum_wraparound) from `mode` (normal, aggressive, failsafe). An explicit VACUUM FREEZE can also run in aggressive mode.
 
 ## What to watch
 - A wait event, repeated captures stuck in the same phase/counter position, multiple index-vacuum cycles, or an anti-wraparound autovacuum.
@@ -13,8 +14,8 @@ This instruction belongs to report item `maintenance_progress.vacuum_progress`. 
 - High I/O or lock impact in the surrounding workload, not merely the presence of maintenance.
 
 ## Automatic evaluation
-- No automatic severity: an active VACUUM or autovacuum is normally healthy maintenance, and one point-in-time row cannot prove it is stalled.
-- `anti_wraparound` is null when autovacuum query text is hidden, rather than guessed from backend XID state.
+- PostgreSQL 19 reports `high` for `mode = failsafe`. Check freeze ages and horizon blockers immediately. Ordinary or aggressive maintenance on its own carries no warning.
+- PostgreSQL 19 derives `anti_wraparound` from `started_by`. On earlier releases this field stays null when autovacuum query text is hidden.
 
 ## Common fault causes
 - Large/bloated relation, index cleanup cycles, insufficient maintenance memory, cost delay, storage pressure, or a lock wait during truncation.

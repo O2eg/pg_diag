@@ -41,9 +41,11 @@ def configurator_artifact():
     return artifact
 
 
-def test_configurator_offline_diff_recalculation_theme_and_close(tmp_path: Path):
+@pytest.mark.parametrize("version", [180004, 190000])
+def test_configurator_offline_diff_recalculation_theme_and_close(tmp_path: Path, version: int):
     sync_api = pytest.importorskip("playwright.sync_api")
     artifact = configurator_artifact()
+    artifact["runtime"].update(server_version_num=version, server_version=f"PostgreSQL {version // 10000} on Linux")
     path = tmp_path / "report.html"
     path.write_text(render_html(artifact, validate=False))
     with sync_api.sync_playwright() as p:

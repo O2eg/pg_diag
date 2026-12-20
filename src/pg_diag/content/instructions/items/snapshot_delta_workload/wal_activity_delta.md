@@ -3,6 +3,7 @@
 This instruction belongs to report item `snapshot_delta_workload.wal_activity_delta`.
 
 ## What this item shows
+- On PostgreSQL 19, `wal_fpi_bytes_delta` and `wal_fpi_bytes_per_sec` measure actual full-page image volume. `wal_fpi_pct` divides the change in FPI bytes by the change in all WAL bytes and multiplies by 100. No WAL activity leaves the percentage undefined. Earlier servers only report image counts.
 - WAL records, full-page images, bytes, buffer-full events, and WAL byte rate generated during the window.
 
 ## What to watch

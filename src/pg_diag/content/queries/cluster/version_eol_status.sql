@@ -8,7 +8,8 @@ with eol_dates(major_version, eol_date) as (
     (15, date '2027-11-11'),
     (16, date '2028-11-09'),
     (17, date '2029-11-08'),
-    (18, date '2030-11-14')
+    (18, date '2030-11-14'),
+    (19, date '2031-11-19')
 ),
 server as (
   select

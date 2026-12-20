@@ -3,7 +3,10 @@ select
   case when pg_catalog.pg_is_in_recovery() then 'standby' else 'primary' end as server_role,
   c.datid,
   c.datname,
-  d.stats_reset,
+  case when current_setting('server_version_num')::int >= 190000
+    then (to_jsonb(c)->>'stats_reset')::timestamptz
+    else d.stats_reset
+  end as stats_reset,
   (
     coalesce(c.confl_tablespace, 0)
     + coalesce(c.confl_lock, 0)

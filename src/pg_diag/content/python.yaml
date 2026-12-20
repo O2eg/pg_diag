@@ -381,7 +381,7 @@ python_sources:
   server_log.autovacuum_runs:
     targets: [db]
     title: Autovacuum Runs From Server Log
-    description: Chronology of automatic vacuum and analyze runs recorded in csvlog with the relation, optional elapsed seconds, and the first line of the report; visible only when log_autovacuum_min_duration is not -1.
+    description: Chronology of automatic vacuum and analyze runs recorded in csvlog with the relation, optional elapsed seconds, and the first line of the report; logging depends on log_autovacuum_min_duration and, for ANALYZE on PostgreSQL 19+, log_autoanalyze_min_duration.
     python_file: server_log/autovacuum_runs.py
     function: collect
     timeout_ms: 3000
@@ -488,7 +488,7 @@ python_sources:
   server_log.maintenance_events:
     targets: [db]
     title: Heavy And Failed Maintenance Events
-    description: Heavy autovacuum/autoanalyze and failed, cancelled, blocked, or wraparound-related VACUUM, ANALYZE, and REINDEX events using documented impact thresholds and a 100-row limit.
+    description: Heavy autovacuum/autoanalyze and failed, cancelled, blocked, or wraparound-related VACUUM, ANALYZE, REINDEX, and REPACK events using documented impact thresholds and a 100-row limit.
     python_file: server_log/maintenance_events.py
     function: collect
     timeout_ms: 3000

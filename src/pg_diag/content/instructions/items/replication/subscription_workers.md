@@ -5,7 +5,9 @@ This instruction belongs to report item `replication.subscription_workers`. The 
 ## What this item shows
 - Current-database main apply, table synchronization, and version-dependent parallel apply workers from `pg_stat_subscription`.
 - Subscription enabled state, worker PIDs, relation, textual receive/end LSNs, message ages, and publisher-receive byte gap.
-- PostgreSQL 15+ cumulative apply/sync errors; PostgreSQL 18 conflict totals when exposed by `pg_stat_subscription_stats`.
+- PostgreSQL 15+ cumulative apply/sync errors; PostgreSQL 18+ conflict totals when exposed by `pg_stat_subscription_stats`.
+- PostgreSQL 19+ distinguishes table and sequence synchronization workers. `sync_error_count` adds `sync_table_error_count` and `sync_seq_error_count`. A single worker error may affect multiple sequences. Conflict totals include `confl_update_deleted`.
+- Worker rows repeat the same subscription counters. Compare each subscription once. Apply errors may overlap conflicts.
 
 ## What to watch
 - An enabled main worker shown as `not running`, stale message times, growing receive gap, or error counters increasing.

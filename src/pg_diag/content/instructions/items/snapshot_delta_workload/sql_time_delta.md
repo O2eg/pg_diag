@@ -3,6 +3,7 @@
 This instruction belongs to report item `snapshot_delta_workload.sql_time_delta`. The item is backed by `statements.total_time_delta` (snapshot metric).
 
 ## What this item shows
+- With PostgreSQL 19 and pg_stat_statements 1.13+, the two plan call deltas count executions by plan kind, independently of `track_planning`. `generic_plan_pct` is 100 times the generic delta divided by the sum of both plan call deltas. Unclassified calls are excluded. The percentage is undefined if neither counter grew.
 - Calls, rows, execution-time delta, and execution milliseconds per wall-clock second for statement entries present at both endpoints.
 - `(dbid, userid, queryid)` identity plus `toplevel` where PostgreSQL exposes it; the title names the only database in scope and the table retains the role label.
 - A bounded candidate set: each endpoint keeps the 50 entries with highest cumulative execution time before backend loading.
@@ -17,7 +18,7 @@ This instruction belongs to report item `snapshot_delta_workload.sql_time_delta`
 - SQL identity-hidden rows are excluded by the source because they cannot form a safe delta key.
 
 ## Interval coverage
-- Global `pg_stat_statements_info.stats_reset` is checked on PostgreSQL 14-18; PostgreSQL 10-13 does not expose this view. PostgreSQL 17+ also checks per-entry `stats_since`.
+- Global `pg_stat_statements_info.stats_reset` is checked on PostgreSQL 14+; PostgreSQL 10-13 does not expose this view. PostgreSQL 17+ also checks per-entry `stats_since`.
 - `epoch_changed` or a counter decrease is invalid coverage and is omitted.
 - `missing_start`/`missing_end` is expected bounded-selection churn, not zero activity. On PostgreSQL 10-16 entry eviction has no per-entry epoch and may only appear as churn or a decrease.
 

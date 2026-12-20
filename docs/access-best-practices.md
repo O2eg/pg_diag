@@ -209,6 +209,11 @@ extensions visible without granting application-data access. Security-sensitive
 data such as password hashes should remain unavailable to the diagnostics role
 unless there is an explicit, reviewed requirement.
 
+The pending restart and configuration file error checks use `pg_file_settings`.
+If the server denies access, pg_diag marks both checks `unsupported` and
+preserves the diagnostic. The standard monitoring role can still collect
+the rest of the report without access to file contents.
+
 A host-based authentication rule for direct TLS might follow this template:
 
 ```text

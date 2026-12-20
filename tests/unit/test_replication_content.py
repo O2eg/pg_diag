@@ -23,7 +23,7 @@ CHART_ITEMS = (
     "standby_replay_lag_bytes",
     "standby_replay_delay",
 )
-VERSIONS = (100000, 110000, 120000, 130000, 140000, 150000, 160000, 170000, 180000)
+VERSIONS = (100000, 110000, 120000, 130000, 140000, 150000, 160000, 170000, 180000, 190000)
 VARIANTS = {
     "replication.standby_recovery_state": {
         100000: "replication_standby_recovery_state_pg10_pg11",
@@ -41,12 +41,14 @@ VARIANTS = {
         160000: "replication_capacity_pg16",
         170000: "replication_capacity_pg17",
         180000: "replication_capacity_pg18_plus",
+        190000: "replication_capacity_pg19_plus",
     },
     "replication.publication_replica_identity": {
         100000: "replication_publication_replica_identity_pg10_pg14",
         140000: "replication_publication_replica_identity_pg10_pg14",
         150000: "replication_publication_replica_identity_pg15_plus",
         180000: "replication_publication_replica_identity_pg15_plus",
+        190000: "replication_publication_replica_identity_pg19_plus",
     },
 }
 
@@ -75,7 +77,7 @@ def test_replication_section_declares_new_items_after_subscription_workers(
         assert item["metric"].startswith("replication."), key
 
 
-def test_replication_query_variants_cover_postgresql_10_to_18(content_path: Path) -> None:
+def test_replication_query_variants_cover_postgresql_10_to_19(content_path: Path) -> None:
     content = load_content(content_path)
     for query_id, expected in VARIANTS.items():
         manifest = content.queries[query_id]
@@ -136,6 +138,7 @@ def test_replication_capacity_variants_track_worker_and_wal_keep_columns(
         "replication_capacity_pg16.sql",
         "replication_capacity_pg17.sql",
         "replication_capacity_pg18_plus.sql",
+        "replication_capacity_pg19.sql",
     ):
         sql = _sql(content_path, "replication/" + name)
         assert "backend_type = 'walsender'" in sql, name

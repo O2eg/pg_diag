@@ -430,6 +430,32 @@ presentation_catalog:
       descriptor: {semantic_role: state}
 
   source_overrides:
+    locks.waits_delta:
+      waits_delta: &lock_delta {quantity: locks, semantic_role: counter_delta}
+      fastpath_exceeded_delta: *lock_delta
+      mean_wait_ms: {quantity: milliseconds, semantic_role: duration, quality: derived}
+    statements.total_time_delta:
+      generic_plan_calls_delta: &plan_delta {quantity: calls, semantic_role: counter_delta}
+      custom_plan_calls_delta: *plan_delta
+    statements.top_by_total_time:
+      generic_plan_calls: &plan_calls {value_kind: integer, semantic_role: counter, quantity: calls, unit: count, encoding: decimal_string}
+      custom_plan_calls: *plan_calls
+    wal.stat_wal:
+      wal_fpi_bytes: {value_kind: integer, semantic_role: counter, quantity: data_volume, unit: bytes, encoding: decimal_string}
+    vacuum.autovacuum_queue:
+      score: &autovacuum_score {value_kind: decimal, semantic_role: gauge, quantity: ratio, unit: ratio, encoding: json_number}
+      vacuum_score: *autovacuum_score
+      vacuum_insert_score: *autovacuum_score
+      analyze_score: *autovacuum_score
+      xid_score: *autovacuum_score
+      mxid_score: *autovacuum_score
+      vacuum_threshold: &tuple_threshold {value_kind: decimal, semantic_role: estimate, quantity: tuples, unit: count, quality: estimated, encoding: json_number}
+      insert_threshold: *tuple_threshold
+    locks.lock_statistics:
+      waits: {value_kind: integer, semantic_role: counter, quantity: locks, unit: count, encoding: decimal_string}
+      fastpath_exceeded: {value_kind: integer, semantic_role: counter, quantity: locks, unit: count, encoding: decimal_string}
+      wait_time_ms: {value_kind: decimal, semantic_role: counter, quantity: milliseconds, unit: milliseconds, encoding: json_number}
+      mean_wait_ms: {value_kind: decimal, semantic_role: duration, quantity: milliseconds, unit: milliseconds, quality: derived, encoding: json_number}
     cluster.settings:
       setting_normalized:
         label: Normalized value

@@ -8,6 +8,8 @@ select
   null::timestamptz as global_stats_reset,
   s.queryid::text as query_id,
   s.calls::int8 as calls,
+  null::int8 as generic_plan_calls,
+  null::int8 as custom_plan_calls,
   s.total_time::numeric as total_exec_time_ms,
   s.rows::int8 as rows,
   ''::text as query

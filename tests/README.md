@@ -99,7 +99,7 @@ The main unit-test groups are:
 - `test_logscan_harvester.py` also compares local/SSH record selection and
   coverage at wire limits, across files, multiline records and buffer sizes.
 - `test_users_roles_content.py` - the `users_roles` section contract: item set,
-  database scopes, PostgreSQL 10-18 query variants and column statuses,
+  database scopes, PostgreSQL 10-19 query variants and column statuses,
   bounded catalog sampling with coverage flags, and the pg_hba/pg_ident
   trusted Python sources.
 - `test_ssh_transport.py` - strict AsyncSSH key authentication, known-host
@@ -155,7 +155,7 @@ python -m pip install -e ".[dev]"
 python -m pip install -e ".[docker]"
 ```
 
-Run the complete Docker matrix for PostgreSQL 10 through 18:
+Run the complete Docker matrix for PostgreSQL 10 through 19:
 
 ```bash
 PG_DIAG_DOCKER_INTEGRATION=1 \
@@ -167,7 +167,7 @@ Run only selected PostgreSQL majors while developing a fix:
 
 ```bash
 PG_DIAG_DOCKER_INTEGRATION=1 \
-PG_DIAG_DOCKER_VERSIONS=10,13,18 \
+PG_DIAG_DOCKER_VERSIONS=10,13,18,19 \
 PYTHONDONTWRITEBYTECODE=1 \
 python -m pytest -q tests/integration
 ```
@@ -176,7 +176,7 @@ Each major uses a content-addressed cached image derived from an official Postgr
 If the matching Dockerfile, major, and base tag are already present locally, the test skips
 `docker build` entirely; `PG_DIAG_DOCKER_PULL=1` deliberately forces a rebuild. PostgreSQL
 image selection is:
-PostgreSQL 10 uses `postgres:10-bullseye`, while PostgreSQL 11-18 use
+PostgreSQL 10 uses `postgres:10-bullseye`, while PostgreSQL 11-19 use
 `postgres:<major>-bookworm`. The image installs OpenSSH, host inspection
 utilities, and the matching `postgresql-<major>-pg-wait-sampling` package. Set
 `PG_DIAG_DOCKER_PULL=1` when the official base images must be refreshed.
@@ -188,10 +188,12 @@ repositories (`bullseye`, `bullseye-updates`, and `bullseye-security`) to the
 `20260901T000000Z` snapshot on `snapshot.debian.org`, keeping indexes and package
 files consistent when live mirrors remove old packages. These snapshot sources
 use `check-valid-until=no`; APT signature verification remains enabled. The PGDG
-source and PostgreSQL 11-18 images retain their existing repository configuration.
+source and PostgreSQL 11-19 images retain their existing repository configuration.
 
 For every PostgreSQL major, one module-scoped container is prepared and reused
-by both report tests. Preparation is mandatory and verifies all of the
+by both report tests. An isolated network preserves its address across restarts.
+Readiness waits for TCP so the temporary bootstrap server cannot satisfy the probe.
+Preparation is mandatory and verifies all of the
 following before collection starts:
 
 - `shared_preload_libraries` contains `pg_stat_statements,pg_wait_sampling`;
@@ -210,7 +212,10 @@ remote `snapshots` report and exercises both `every_snapshot` and
 window to five seconds with exactly two points; the production CLI minimum is
 unchanged.
 
-These tests are execution smoke tests, not semantic-output tests. They require
+On PostgreSQL 19 the matrix also checks logical replication between two
+databases, table exclusions including partition trees, sequence synchronization,
+concurrent REPACK progress and slot limits, and counter growth after a reset.
+The report smoke tests require
 every applicable SQL, shell, Python, metric, and compact snapshot item to avoid
 `collection_status=error`. Runtime `empty`, `unsupported`, and
 configuration-dependent `skipped` results remain valid. Every planned shell and
@@ -228,7 +233,7 @@ Run the default suite:
 PYTHONDONTWRITEBYTECODE=1 python -m pytest -q
 ```
 
-Without `PG_DIAG_DOCKER_INTEGRATION=1`, the eighteen Docker matrix cases are reported
+Without `PG_DIAG_DOCKER_INTEGRATION=1`, the Docker matrix cases are reported
 as skipped.
 
 ## When Adding Tests

@@ -11,7 +11,7 @@ This instruction belongs to report item `cluster_inventory.configuration_file_er
 ## What to watch
 - Entries with an error: the intended value is silently not in effect, and some errors block the next server start.
 - Overridden entries that disagree with the winning value; they confuse every future configuration review.
-- Reading `pg_file_settings` requires membership in `pg_read_all_settings` (included in `pg_monitor`); an item error usually means the collector role lacks it.
+- This check requires access to `pg_file_settings`. Membership in `pg_monitor` alone may be insufficient. A permission denial is reported as `unsupported`.
 
 ## Common fault causes
 - Typos or invalid values edited directly into postgresql.conf.

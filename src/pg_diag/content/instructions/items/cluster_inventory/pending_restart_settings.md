@@ -7,6 +7,8 @@ This instruction belongs to report item `cluster_inventory.pending_restart_setti
 - Postmaster-context configuration changes waiting for restart.
 - Configuration drift between file/ALTER SYSTEM value and active runtime.
 
+- The check needs access to `pg_file_settings` to compare file values. A permission denial is reported as `unsupported`.
+
 ## What to watch
 - Any security, memory, WAL, or preload setting pending restart.
 - shared_preload_libraries changes not active.

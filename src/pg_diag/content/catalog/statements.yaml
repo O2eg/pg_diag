@@ -109,8 +109,17 @@ queries:
         semantic_columns: *statement_semantics
       - id: statements_top_by_total_time_pg18_plus
         min_pg_version: 180000
+        max_pg_version: 189999
         sql_file: statements/top_by_total_time_pg18_plus.sql
         semantic_columns: *statement_semantics
+      - id: statements_top_by_total_time_pg19
+        min_pg_version: 190000
+        sql_file: statements/top_by_total_time_pg19.sql
+        semantic_columns: *statement_semantics
+        column_statuses:
+          generic_plan_calls: {status: unsupported, when_null: generic_plan_calls, reason: The installed pg_stat_statements view lacks generic plan counts.}
+          custom_plan_calls: {status: unsupported, when_null: custom_plan_calls, reason: The installed pg_stat_statements view lacks custom plan counts.}
+          generic_plan_pct: {status: unsupported, when_null: generic_plan_calls, reason: Plan usage requires pg_stat_statements 1.13 or later.}
 
   statements.top_by_mean_time:
     title: Top SQL By Mean Time

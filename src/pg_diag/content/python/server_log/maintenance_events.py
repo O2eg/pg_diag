@@ -38,11 +38,11 @@ _PAGES_RE = re.compile(
     r"(?:,\s*(?P<scanned>\d+)\s+scanned)?",
     re.I,
 )
-_BUFFER_RE = re.compile(r"buffer usage:\s*(\d+)\s+hits,\s*(\d+)\s+misses,\s*(\d+)\s+dirtied", re.I)
+_BUFFER_RE = re.compile(r"buffer usage:\s*(\d+)\s+hits,\s*(\d+)\s+(?:misses|reads),\s*(\d+)\s+dirtied", re.I)
 _WAL_RE = re.compile(r"WAL usage:.*?,\s*(\d+)\s+bytes", re.I | re.S)
 _TUPLES_RE = re.compile(r"tuples:\s*(\d+)\s+removed", re.I)
 _DEAD_RE = re.compile(r"(\d+)\s+are dead but not yet removable", re.I)
-_MANUAL_RE = re.compile(r"\b(vacuum|analyze|reindex)\b", re.I)
+_MANUAL_RE = re.compile(r"\b(vacuum|analyze|reindex|repack)\b", re.I)
 
 
 @dataclass(frozen=True)
@@ -195,7 +195,7 @@ def _parse_event(record: Any, block_size: int | None) -> tuple[_Event | None, bo
     if head is None and is_autovacuum:
         head = _AUTO_HEAD_RE.search(record.context or "")
     command = (record.command_tag or "").upper()
-    is_manual = command in {"VACUUM", "ANALYZE", "REINDEX"}
+    is_manual = command in {"VACUUM", "ANALYZE", "REINDEX", "REPACK"}
     message_maintenance = _MANUAL_RE.search(message) is not None
     if head is None and not is_manual and not message_maintenance and not is_autovacuum:
         return None, False

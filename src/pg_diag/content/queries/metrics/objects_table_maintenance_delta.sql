@@ -5,8 +5,10 @@ select
   st.relid,
   st.schemaname,
   st.relname,
-  (select stats_reset from pg_stat_database where datname = current_database())
-    as database_stats_reset,
+  case when current_setting('server_version_num')::int >= 190000
+    then (to_jsonb(st)->>'stats_reset')::timestamptz
+    else (select stats_reset from pg_stat_database where datname = current_database())
+  end as counter_epoch,
   st.vacuum_count::int8 as vacuum_count,
   st.autovacuum_count::int8 as autovacuum_count,
   st.analyze_count::int8 as analyze_count,

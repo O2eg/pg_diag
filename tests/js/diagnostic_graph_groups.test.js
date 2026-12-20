@@ -96,6 +96,36 @@ test("WAL generation colors use the stated boundaries and carry measured facts",
   }
 });
 
+test("completed waits keep cumulative and window observations separate", () => {
+  const items = {
+    "activity_locks.lock_statistics": table([{locktype: "tuple", waits: 20, wait_time_ms: 50000}]),
+    "snapshot_delta_workload.lock_waits_delta": table([
+      {locktype: "advisory", waits_delta: 2, wait_time_ms_delta: 3000},
+      {locktype: "relation", waits_delta: 0, wait_time_ms_delta: 0, fastpath_exceeded_delta: 9999}
+    ]),
+    "snapshot_charts_db.lock_wait_time_rate": chart([1500, 0])
+  };
+  const node = direction(items, "health.locks", "completed_waits");
+  assert.match(node.facts["Completed waits in window"], /^2 \/ /);
+  assert.match(node.facts["Completed waits since reset"], /^20 \/ /);
+  assert.match(node.facts["Peak recorded wait time"], /ms\/s/);
+  assert.equal(node.status, "no_data");
+  assert.match(node.reasons.join(" "), /advisory/);
+});
+
+test("the FPI component is already included in the cluster WAL rate", () => {
+  const id = "snapshot_charts_db.wal_growth_rate";
+  const item = chart([40 * 1024 ** 2, 40 * 1024 ** 2]);
+  const total = item.result.series[0];
+  total.name = "wal bytes (cluster)";
+  item.result.series.push({...total, name: "full-page image bytes (cluster)"});
+  const node = direction(saturated({[id]: item}), "disk.write.wal", "activity");
+  assert.equal(node.status, "ok");
+  assert.match(node.facts["WAL generation p95"], /40.0 MiB/);
+  const fpiOnly = chart([], {series: item.result.series.slice(1)});
+  assert.equal(direction({[id]: fpiOnly}, "disk.write.wal", "activity").status, "no_data");
+});
+
 test("a WAL LSN, cumulative bytes or an invalid sample cannot establish healthy generation", () => {
   const id = "snapshot_charts_db.wal_growth_rate";
   for (const item of [chart([1]), chart([null, null]), chart([-1, -1]), chart([-1, 1, 1]), {...chart([1, 1]), collection_status: "error"}]) {
@@ -306,10 +336,12 @@ test("logical errors and conflicts are separate overlapping counters and empty d
   assert.match(node.reasons.join(" "), /overlap and are not added/);
   assert.equal(direction({[delta]: table([], ["apply_error_count_delta"])}, "health.replication", "logical").status, "no_data");
   node = direction({[delta]: table([], ["apply_error_count_delta"]), "replication.subscription_workers": table([
-    {subname: "sub", subenabled: true, worker_running: true, apply_error_count: 2, sync_error_count: 0}
+    {subid: 42, subname: "sub", subenabled: true, worker_running: true, worker_type: "apply", apply_error_count: 2, sync_error_count: 1},
+    {subid: 42, subname: "sub", subenabled: true, worker_running: true, worker_type: "sequence synchronization", apply_error_count: 2, sync_error_count: 1}
   ])}, "health.replication", "logical");
   assert.equal(node.status, "warn", "running workers do not erase collected historical failures");
   assert.equal(node.facts["Apply errors since statistics reset"], "2");
+  assert.equal(node.facts["Synchronization errors since statistics reset"], "1");
 });
 
 test("logical table synchronization findings are assessed even with a running apply worker", () => {

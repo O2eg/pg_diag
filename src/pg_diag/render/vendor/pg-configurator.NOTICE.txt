@@ -1,21 +1,21 @@
-pg_configurator 0.11.1
-Revision: e097cee10d92c3eefb78c1913556c8d875ee3e4b
+pg_configurator 0.13.0
+Revision: 06553322bfcb5d30de85372f9abb4441e78bfe79
 Source: https://github.com/O2eg/pg_configurator
 License: MIT
 Rebuild: python tools/vendor_configurator.py /path/to/pg_configurator
 SHA-256 of upstream build inputs (including any local edits):
 5e9b3f562239d5bf41469bac7f99d017c217e4460a43d18b0e00d8f6e4e78081  web/build.py
 e2a2a7c2d335a156a836d6a3757471326c1556adef834e7737e956e2b7c6a990  web/configurator.template.html
-6c5ae904e37a9f21f58348fe2767c951706d6e32d4c0d2b539e37342676581f7  web/src/field-help.js
-0bccd4349e543a031349d22be80a2d2ae2aa9723ab00694c340cee2644ff6088  web/src/units.js
+da713126f14e23ad52f01398fe3ce6e0173fae7852c5a63377875e56523eb811  web/src/field-help.js
+2ac2f20d7484b48a4d6f6bda72344986353d414d24ba29c46fe94c4f725cd3c9  web/src/units.js
 24eb031b8fb3b512793cef2391dfbdb3e752c96b64d16ccd08d1210334ce3a1e  web/src/rule-eval.js
-ce031622ce96c2d192cab513b6d8c90f8ebfb7f45f29b2153d8b87aa78bad96b  web/src/configurator.js
-62798cdf23ae72dc97e8b23cac21b2807a0a7a569cb89cb745d8d60215572a63  web/src/make-conf.js
-b98c9cd760dd0435af328e25acd77b3330e87cf7d293b53256441213f9346d9a  web/src/config-diff.js
+22a50ef928ca51bc5f17f5ace00be07a8ed0f9efc53936092bae997a60fbdf19  web/src/configurator.js
+06fc5dbe9809f7ddf2e67932e494ce1ea9c8b400aa98bcc503aa41f695688d70  web/src/make-conf.js
+b20f715f6c68d3f3cb9657f45c5702a2de6eea04e9190f1b858a6da79a62a623  web/src/config-diff.js
 63cbb1141ac6bb850396564de483fc5478df565f8af44c7952a68aa9d912dc8b  web/src/render.js
-3c55dd67d9312d6764da208636b8290ff6937885d493915542abbe8e42ad324a  web/data/rules.json
-c754cd7d32ee39ba5edcfeddc2445ffef8543434cc3df585bef293cc069f6629  web/data/pg_settings.json
-2680fec74559ce88489a395bb671c9c0ef58f078c7c7e28917025d2e49828a05  web/data/input-schema.json
+c6b4b50223628d1d084c60a98d4688cc60e96f6da7ce004f81ef8fa09978bd1f  web/data/rules.json
+e115e108ba5c7c7af0ac4e5f7ba5c9b62e751a7b5a27658bbffe271f6bd611b5  web/data/pg_settings.json
+3f388adb5a2dd361147849173643baf68c75338ce7e37c469625d4016dc4e7ce  web/data/input-schema.json
 fc3e6f9698be3d5ab40a4446312815ced6f3d36b859f7130e84d66528d56596c  web/css/pgc-theme.css
 6ec46ce32333b05b14470e19587f0a49d5ce697b27fa2f00cdd04a045b7b215b  web/css/pgc.css
 

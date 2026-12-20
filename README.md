@@ -1,6 +1,6 @@
 # pg-diag
 
-`pg-diag` is a PostgreSQL diagnostic report utility for PostgreSQL 10-18.
+`pg-diag` is a PostgreSQL diagnostic report utility for PostgreSQL 10-19.
 
 Based on [pg_perfbench](https://github.com/TantorLabs/pg_perfbench).
 
@@ -71,7 +71,7 @@ the diagnostic graph specification is in `pg_diag/render/graph/`.
 
 ## Features
 
-- PostgreSQL version-aware SQL variants for PostgreSQL 10-18.
+- PostgreSQL version-aware SQL variants for PostgreSQL 10-19.
 - One-shot, repeated snapshots, and log-file (`logs`) report modes.
 - Local, SSH remote, and remote DB-only collection modes.
 - Read-only SQL execution.
@@ -163,11 +163,11 @@ Python runtime:
 
 Compatibility matrix:
 
-| Collector Python | PostgreSQL 10 | PostgreSQL 11 | PostgreSQL 12 | PostgreSQL 13 | PostgreSQL 14 | PostgreSQL 15 | PostgreSQL 16 | PostgreSQL 17 | PostgreSQL 18 | Status |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 3.10 | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Minimum supported Python; full unit and Docker integration matrix |
-| 3.11 | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Supported |
-| 3.12 | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Supported; primary development runtime |
+| Collector Python | PostgreSQL 10 | PostgreSQL 11 | PostgreSQL 12 | PostgreSQL 13 | PostgreSQL 14 | PostgreSQL 15 | PostgreSQL 16 | PostgreSQL 17 | PostgreSQL 18 | PostgreSQL 19 | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 3.10 | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Minimum supported Python; full unit and Docker integration matrix |
+| 3.11 | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Supported |
+| 3.12 | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Supported; primary development runtime |
 
 Python 3.9 and older are outside the compatibility contract. The PostgreSQL
 version is detected from the server, independently of the collector's Python
@@ -175,12 +175,18 @@ minor version.
 
 PostgreSQL target:
 
-- PostgreSQL 10-18.
+- PostgreSQL 10-19.
 - A login role that can connect to the diagnosed database and read PostgreSQL
   catalog/statistics views. Granting `pg_monitor` or `pg_read_all_stats` is
-  recommended for complete activity/statistics visibility.
+  recommended for complete activity/statistics visibility. The file error and
+  pending restart checks also read `pg_file_settings`. If access is denied,
+  those two items report `unsupported` with the server diagnostic.
 - No extension is required for the core catalog, activity, locks, WAL,
   replication, storage, vacuum, index, and OS parts of the report.
+- The buffer-cache items require `pg_buffercache` in the target database.
+  A missing extension results in item errors. For host checks, put the
+  server major's `pg_config` first in the database host account's `PATH`
+  so that `pg_controldata` matches the running server.
 - `pg_buffercache` collection uses a one-second statement timeout, but that
   guard is best-effort on PostgreSQL 10-12 and releases older than 13.23,
   14.20, 15.15, 16.11, 17.7, or 18.1. Those server versions can complete the
@@ -523,11 +529,11 @@ List query catalog entries and selected SQL files:
 pg-diag list-queries
 ```
 
-Preview the execution plan for PostgreSQL 18 in local snapshots mode:
+Preview the execution plan for PostgreSQL 19 in local snapshots mode:
 
 ```bash
 pg-diag explain-plan \
-  --pg-version 180000 \
+  --pg-version 190000 \
   --run-mode snapshots \
   --collection-mode local
 ```
@@ -536,7 +542,7 @@ Print the same plan as JSON:
 
 ```bash
 pg-diag explain-plan \
-  --pg-version 180000 \
+  --pg-version 190000 \
   --run-mode snapshots \
   --collection-mode local \
   --json
@@ -553,7 +559,7 @@ Inspect a selected SQL query variant:
 
 ```bash
 pg-diag run-query cluster.settings \
-  --pg-version 180000
+  --pg-version 190000
 ```
 
 `run-query` is an inspection command: it selects the version-specific variant
@@ -1443,6 +1449,12 @@ Counter resets, missing keys, invalid timestamps, and unmatched bounded Top-N
 rows do not become artificial zeroes. They produce gaps and coverage metadata
 or diagnostics in the derived metric.
 
+On PostgreSQL 19 and later, table, index and function deltas and Top-N charts
+check the reset time of the counter source. Resetting one table therefore
+preserves the intervals of unrelated tables and functions. Aggregates also
+track their contributing indexes and, for total table I/O, TOAST objects.
+On PostgreSQL 10–18, a database reset marker provides coarser coverage.
+
 ## Output Files and Exit Status
 
 By default, both report commands use `--out report` and create
@@ -1546,6 +1558,14 @@ The bundled content pack includes sections for:
   status, standby recovery state, replication capacity limits, subscription
   table synchronization, published tables without replica identity, and
   sender and standby lag charts in snapshots mode.
+- PostgreSQL 19 reports distinguish configured and effective WAL levels,
+  reserve separate capacity for concurrent REPACK slots, respect publication
+  exclusions, and keep sequence synchronization out of table counts.
+  Subscription workers show separate table and sequence error counters.
+  Their sum feeds the cross-version synchronization error delta.
+- CLUSTER, VACUUM FULL and PostgreSQL 19 REPACK progress share the
+  `maintenance_progress.cluster_progress` item. CSV maintenance events
+  include REPACK under the same impact thresholds as other manual operations.
 - Checkpoint and background-writer charts in snapshots mode: checkpoints and
   restartpoints by trigger, buffer writes by process, checkpoint write and
   sync time, background-writer stops and backend fsyncs, and buffer
@@ -1568,12 +1588,43 @@ The bundled content pack includes sections for:
 Availability depends on PostgreSQL version, installed extensions, database
 permissions, collection mode, and host permissions.
 
+### PostgreSQL 19 performance diagnostics
+
+| Evidence | One observation per report | First and last snapshots | Every snapshot |
+|---|---|---|---|
+| Completed lock waits | `activity_locks.lock_statistics`, `overview.stat_reset_times` | `snapshot_delta_workload.lock_waits_delta` | `snapshot_charts_db.lock_wait_time_rate` |
+| Maintenance | `storage_vacuum.autovacuum_queue`, `maintenance_progress.vacuum_progress` | — | — |
+| Full-page images (FPI) | `wal_io_checkpoints.wal_statistics` | `snapshot_delta_workload.wal_activity_delta` | `snapshot_charts_db.wal_growth_rate` |
+| Generic and custom plans | `sql_workload.pg_stat_statements_capabilities`, `sql_workload.top_sql_by_total_time` | `snapshot_delta_workload.sql_time_delta` | — |
+
+Both `one-shot` and `snapshots` collect the first column of observations.
+The interval tables and charts require `snapshots`.
+
+- [Lock statistics](https://www.postgresql.org/docs/19/monitoring-stats.html)
+  include successful acquisitions after waiting longer than the session's
+  `deadlock_timeout`. Use `lock_waits` for current blockers. The chart stacks
+  recorded wait milliseconds per elapsed second by lock type across the cluster.
+  Concurrent waits can push the total above 1000 ms/s. Fast path exhaustion is
+  a separate counter.
+- The autovacuum table ranks up to 200 user relations by server score and
+  includes ANALYZE candidates. Check eligibility flags alongside the weighted
+  components. The score is a point-in-time estimate. Vacuum progress separates
+  the initiator from the current mode and flags failsafe operation.
+- The WAL chart shows total and FPI bytes/s as separate lines. The total
+  already includes FPI. The window percentage uses the two byte deltas from
+  `pg_stat_wal`. A reset interrupts both lines.
+- [pg_stat_statements](https://www.postgresql.org/docs/19/pgstatstatements.html)
+  1.13 adds execution counts by plan kind even with `track_planning` off.
+  Generic share uses only classified calls. Execution time covers all calls.
+  Older extension views keep the existing Top SQL columns. A zero denominator
+  leaves the share undefined.
+
 ### Embedded PostgreSQL Configurator
 
 **Show configurator** appears beside **Explain available** when the report
 contains usable CPU and RAM capacity, an identifiable storage class, a supported
 PostgreSQL version/platform, and current `overview.pg_settings` data. It opens an
-offline dialog running the bundled pg_configurator 0.11.0 web implementation,
+offline dialog running the bundled pg_configurator 0.13.0 web implementation,
 initially on **Diff**. All collected running settings, including extension
 parameters, are prefilled as CSV with their original PostgreSQL units. The diff
 compares calculated settings after unit conversion; settings outside the engine's
@@ -1769,7 +1820,7 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q
 On Linux, the complete suite can be run under Python 3.10 without installing
 that interpreter on the host. The Docker socket and CLI are passed into the
 Python container so the integration tests can create and reuse their PostgreSQL
-10-18 containers:
+10-19 containers:
 
 ```bash
 cd /path/to/pg_diag
@@ -1787,9 +1838,8 @@ docker run --rm --init \
 
 The PostgreSQL matrix defaults to all supported majors. Restrict it during a
 targeted compatibility check by adding, for example,
-`--env PG_DIAG_DOCKER_VERSIONS=14,18`. Without
-`PG_DIAG_DOCKER_INTEGRATION=1`, only the unit suite runs and the eighteen Docker
-cases are skipped. The derived PostgreSQL images remain in the Docker build
+`--env PG_DIAG_DOCKER_VERSIONS=14,18,19`. Without
+`PG_DIAG_DOCKER_INTEGRATION=1`, Docker integration tests are skipped. The derived PostgreSQL images remain in the Docker build
 cache; temporary database containers are removed after their version's tests.
 
 Validate content before committing content changes:

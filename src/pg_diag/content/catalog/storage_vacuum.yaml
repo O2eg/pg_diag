@@ -4,7 +4,7 @@ queries:
     database_scope: current_database
     group: Storage & Vacuum
     main_view: pg_stat_all_tables
-    description: Dead tuple pressure relative to the autovacuum vacuum threshold.
+    description: Vacuum eligibility, freeze pressure and server autovacuum scores including ANALYZE on PostgreSQL 19.
     source: postgresai
     cost: medium
     display:
@@ -24,7 +24,12 @@ queries:
         sql_file: vacuum/autovacuum_queue_pg10_pg12.sql
       - id: vacuum_autovacuum_queue_pg13_plus
         min_pg_version: 130000
+        max_pg_version: 189999
         sql_file: vacuum/autovacuum_queue.sql
+      - id: vacuum_autovacuum_queue_pg19
+        min_pg_version: 190000
+        sql_file: vacuum/autovacuum_queue_pg19.sql
+        display: {default_sort: {column: score, direction: desc}}
 
   storage.table_size_detailed:
     title: Top Table Size Breakdown

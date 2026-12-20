@@ -12,7 +12,7 @@ This instruction belongs to report item `snapshot_delta_workload.standby_recover
 - Any new recovery conflict produces `medium` severity because at least one standby query was cancelled.
 
 ## Interval coverage
-- Values require matching database identity and unchanged `pg_stat_database.stats_reset`.
+- Values require matching database identity and an unchanged reset timestamp from `pg_stat_database_conflicts` on PostgreSQL 19+ or `pg_stat_database` on earlier versions.
 - The source returns no rows on a primary (`pg_stat_database_conflicts` only counts on a standby), so the item is empty there instead of listing zero rows.
 
 ## Common fault causes

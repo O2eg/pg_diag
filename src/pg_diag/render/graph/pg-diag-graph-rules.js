@@ -464,7 +464,16 @@
 
   function logicalReplicationErrors(ctx) {
     const deltaId = "snapshot_delta_workload.subscription_errors_conflicts_delta", historyId = "replication.subscription_workers";
-    const delta = ctx.rows(deltaId), history = ctx.rows(historyId);
+    const delta = ctx.rows(deltaId);
+    // Each worker repeats its subscription's cumulative counters.
+    const seen = new Set();
+    const history = ctx.rows(historyId).filter(row => {
+      if (row.subid == null) return true;
+      const key = String(row.subid);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
     const window = (resultOf(ctx.item(deltaId)) || {}).delta_window;
     const validWindow = !window || toNumber(window.duration_seconds) > 0;
     let score = null;
@@ -1654,7 +1663,8 @@
 
     wal_volume(ctx) {
       let score = null;
-      const rate = seriesTotalStats(ctx, "snapshot_charts_db.wal_growth_rate");
+      // The FPI series is already part of the cluster WAL byte counter.
+      const rate = seriesTotalStats(ctx, "snapshot_charts_db.wal_growth_rate", "wal");
       if (rate) {
         score = maxScore(score, scalePair(rate.p95, THRESHOLDS.walBytesPerSec));
         ctx.reason("WAL " + fmtBytes(rate.mean) + "/s mean, " + fmtBytes(rate.p95) + "/s p95", "snapshot_charts_db.wal_growth_rate");
@@ -2207,7 +2217,7 @@
         }
       }
       if (score === null && ctx.anyCollected()) {
-        ctx.reason("No lock waits or deadlocks observed");
+        ctx.reason("No lock waits observed in current sessions or logs and no deadlocks detected");
         return 0;
       }
       return score;

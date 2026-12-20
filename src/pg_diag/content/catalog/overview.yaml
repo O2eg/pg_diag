@@ -140,4 +140,8 @@ queries:
         sql_file: cluster/stat_reset_times_pg16.sql
       - id: cluster_stat_reset_times_pg17_plus
         min_pg_version: 170000
+        max_pg_version: 189999
         sql_file: cluster/stat_reset_times_pg17_plus.sql
+      - id: cluster_stat_reset_times_pg19
+        min_pg_version: 190000
+        sql_file: cluster/stat_reset_times_pg19.sql

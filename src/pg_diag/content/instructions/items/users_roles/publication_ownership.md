@@ -5,6 +5,7 @@ This instruction belongs to report item `users_roles.publication_ownership`. The
 ## What this item shows
 - Logical replication publications in the connected database with the owner, whether the owner can log in or is a superuser, `all_tables`, the published operations, and `publish_via_partition_root` where the version supports it.
 - `sampled_table_count` counts explicitly published tables from `pg_publication_rel`; `FOR ALL TABLES` publications show zero because their tables are implicit.
+- PostgreSQL 19+ reports `all_sequences` and `sampled_excluded_table_count` separately from explicit table memberships. An excluded partition root counts as one exclusion.
 
 ## What to watch
 - `FOR ALL TABLES` publications, which also publish future tables and sensitive data that was never reviewed.

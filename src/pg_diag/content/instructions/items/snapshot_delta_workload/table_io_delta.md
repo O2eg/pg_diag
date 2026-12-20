@@ -15,8 +15,8 @@ This instruction belongs to report item `snapshot_delta_workload.table_io_delta`
 - A PostgreSQL block read is a buffer miss/read request; the OS page cache can prevent physical device I/O. Buffer hits are logical accesses, not disk reads.
 
 ## Interval coverage
-- OID identity, database reset epoch, counter-decrease detection, and bounded churn follow the table delta contract.
-- Single-table reset followed by sufficient regrowth can remain undetectable.
+- PostgreSQL 19+ checks reset times for the heap, TOAST and all contributing indexes. Changing the index set also breaks comparability.
+- Earlier versions check the database reset time and counter decreases. A local reset followed by rapid growth can escape detection.
 
 ## Common fault causes
 - Large scans, cold cache, inefficient access paths, TOAST-heavy rows, batch work, or external resets.

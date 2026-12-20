@@ -139,7 +139,11 @@ queries:
           conflict_count: {status: unsupported, reason: Logical replication conflict counters are available from PostgreSQL 18.}
       - id: replication_subscription_workers_pg18_plus
         min_pg_version: 180000
+        max_pg_version: 189999
         sql_file: replication/subscription_workers_pg18.sql
+      - id: replication_subscription_workers_pg19_plus
+        min_pg_version: 190000
+        sql_file: replication/subscription_workers_pg19.sql
 
   replication.recovery_prefetch:
     title: Recovery Prefetch
@@ -236,7 +240,7 @@ queries:
         direction: desc
     evaluation:
       summary_title: Replication capacity requires review
-      recommendation: Raise the exhausted limit, remove unused slots or workers, or set wal_level=logical before adding standbys, backups, or subscribers.
+      recommendation: Review exhausted limits, unused slots and workers. Check the effective WAL level on PostgreSQL 19 or later before changing wal_level.
     collection:
       default: once
       supports: [once]
@@ -259,7 +263,11 @@ queries:
         sql_file: replication/replication_capacity_pg17.sql
       - id: replication_capacity_pg18_plus
         min_pg_version: 180000
+        max_pg_version: 189999
         sql_file: replication/replication_capacity_pg18_plus.sql
+      - id: replication_capacity_pg19_plus
+        min_pg_version: 190000
+        sql_file: replication/replication_capacity_pg19.sql
 
   replication.subscription_table_sync:
     title: Subscription Table Synchronization
@@ -281,7 +289,11 @@ queries:
     variants:
       - id: replication_subscription_table_sync_pg10_plus
         min_pg_version: 100000
+        max_pg_version: 189999
         sql_file: replication/subscription_table_sync.sql
+      - id: replication_subscription_table_sync_pg19_plus
+        min_pg_version: 190000
+        sql_file: replication/subscription_table_sync_pg19.sql
 
   replication.publication_replica_identity:
     title: Published Tables Without Replica Identity
@@ -309,4 +321,8 @@ queries:
         sql_file: replication/publication_replica_identity_pg10_pg14.sql
       - id: replication_publication_replica_identity_pg15_plus
         min_pg_version: 150000
+        max_pg_version: 189999
         sql_file: replication/publication_replica_identity_pg15_plus.sql
+      - id: replication_publication_replica_identity_pg19_plus
+        min_pg_version: 190000
+        sql_file: replication/publication_replica_identity_pg19.sql

@@ -99,11 +99,33 @@ queries:
             xact_commit: xact_commit
             xact_rollback: xact_rollback
 
+  metrics.lock_wait_time_rate:
+    title: Lock Wait Time Rate Source
+    database_scope: all_databases
+    group: Metric Sources
+    main_view: pg_stat_lock
+    description: Cumulative time spent in completed long waits by lock type.
+    source: pg_diag
+    display: {default_sort: {column: locktype, direction: asc}}
+    collection: {default: every_snapshot, supports: [once, every_snapshot]}
+    requirements:
+      unsupported_versions_reason: pg_stat_lock requires PostgreSQL 19 or later.
+    variants:
+      - id: metrics_lock_wait_time_rate_pg19
+        min_pg_version: 190000
+        sql_file: metrics/lock_wait_time_rate_pg19.sql
+        semantic_columns:
+          dimensions:
+            locktype: locktype
+            stats_reset: stats_reset
+          counters:
+            wait_time_ms: wait_time_ms
+
   metrics.wal_growth_rate:
     title: WAL Growth Rate Chart Source
     group: Metric Sources
     main_view: pg_stat_wal
-    description: Minimal cluster-wide cumulative WAL byte counter used by the WAL growth-rate chart.
+    description: Cluster WAL bytes, reset timestamp and full-page image bytes where available.
     source: pg_diag
     display:
       default_sort:
@@ -115,12 +137,24 @@ queries:
     variants:
       - id: metrics_wal_growth_rate_pg14_plus
         min_pg_version: 140000
+        max_pg_version: 189999
         sql_file: metrics/wal_growth_rate.sql
         semantic_columns:
           dimensions:
             scope: scope
+            stats_reset: stats_reset
           counters:
             wal_bytes: wal_bytes
+      - id: metrics_wal_growth_rate_pg19
+        min_pg_version: 190000
+        sql_file: metrics/wal_growth_rate_pg19.sql
+        semantic_columns:
+          dimensions:
+            scope: scope
+            stats_reset: stats_reset
+          counters:
+            wal_bytes: wal_bytes
+            wal_fpi_bytes: wal_fpi_bytes
 
   metrics.io_read_write_rate:
     title: I/O Read And Write Rate Chart Source
@@ -681,7 +715,7 @@ queries:
             schema: schemaname
             table: relname
             relation_id: relid
-            database_stats_reset: database_stats_reset
+            counter_epoch: counter_epoch
           counters:
             n_tup_ins: n_tup_ins
             n_tup_upd: n_tup_upd
@@ -706,20 +740,25 @@ queries:
     variants:
       - id: metrics_objects_table_scan_delta_pg14_plus
         min_pg_version: 100000
+        max_pg_version: 189999
         sql_file: metrics/objects_table_scan_delta.sql
-        semantic_columns:
+        semantic_columns: &objects_table_scan_delta_semantics
           dimensions:
             database: datname
             database_id: datid
             schema: schemaname
             table: relname
             relation_id: relid
-            database_stats_reset: database_stats_reset
+            counter_epoch: counter_epoch
           counters:
             seq_scan: seq_scan
             seq_tup_read: seq_tup_read
             idx_scan: idx_scan
             idx_tup_fetch: idx_tup_fetch
+      - id: metrics_objects_table_scan_delta_pg19_plus
+        min_pg_version: 190000
+        sql_file: metrics/objects_table_scan_delta_pg19.sql
+        semantic_columns: *objects_table_scan_delta_semantics
 
   metrics.objects_tables_top_tuple_access_rate:
     title: Top Tables By Tuple Access Rate Source
@@ -738,9 +777,11 @@ queries:
     variants:
       - id: metrics_objects_tables_top_tuple_access_rate_pg14_plus
         min_pg_version: 100000
+        max_pg_version: 189999
         sql_file: metrics/objects_tables_top_tuple_access_rate.sql
-        semantic_columns:
+        semantic_columns: &objects_tables_top_tuple_access_rate_semantics
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -748,6 +789,10 @@ queries:
           counters:
             seq_tup_read: seq_tup_read
             idx_tup_fetch: idx_tup_fetch
+      - id: metrics_objects_tables_top_tuple_access_rate_pg19_plus
+        min_pg_version: 190000
+        sql_file: metrics/objects_tables_top_tuple_access_rate_pg19.sql
+        semantic_columns: *objects_tables_top_tuple_access_rate_semantics
 
   metrics.objects_tables_top_seq_read_rate:
     title: Top Tables By Sequential Tuple Read Rate Source
@@ -769,6 +814,7 @@ queries:
         sql_file: metrics/objects_tables_top_seq_read_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -793,15 +839,21 @@ queries:
     variants:
       - id: metrics_objects_tables_top_index_fetch_rate_pg14_plus
         min_pg_version: 100000
+        max_pg_version: 189999
         sql_file: metrics/objects_tables_top_index_fetch_rate.sql
-        semantic_columns:
+        semantic_columns: &objects_tables_top_index_fetch_rate_semantics
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
             table: relname
           counters:
             idx_tup_fetch: idx_tup_fetch
+      - id: metrics_objects_tables_top_index_fetch_rate_pg19_plus
+        min_pg_version: 190000
+        sql_file: metrics/objects_tables_top_index_fetch_rate_pg19.sql
+        semantic_columns: *objects_tables_top_index_fetch_rate_semantics
 
   metrics.objects_tables_top_dml_rate:
     title: Top Tables By DML Rate Source
@@ -823,6 +875,7 @@ queries:
         sql_file: metrics/objects_tables_top_dml_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -852,6 +905,7 @@ queries:
         sql_file: metrics/objects_tables_top_insert_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -879,6 +933,7 @@ queries:
         sql_file: metrics/objects_tables_top_update_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -906,6 +961,7 @@ queries:
         sql_file: metrics/objects_tables_top_delete_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -933,6 +989,7 @@ queries:
         sql_file: metrics/objects_tables_top_hot_update_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -957,20 +1014,25 @@ queries:
     variants:
       - id: metrics_objects_table_io_delta_pg14_plus
         min_pg_version: 100000
+        max_pg_version: 189999
         sql_file: metrics/objects_table_io_delta.sql
-        semantic_columns:
+        semantic_columns: &objects_table_io_delta_semantics
           dimensions:
             database: datname
             database_id: datid
             schema: schemaname
             table: relname
             relation_id: relid
-            database_stats_reset: database_stats_reset
+            counter_epoch: counter_epoch
           counters:
             heap_blks_read: heap_blks_read
             idx_blks_read: idx_blks_read
             total_blks_read: total_blks_read
             total_blks_hit: total_blks_hit
+      - id: metrics_objects_table_io_delta_pg19_plus
+        min_pg_version: 190000
+        sql_file: metrics/objects_table_io_delta_pg19.sql
+        semantic_columns: *objects_table_io_delta_semantics
 
   metrics.objects_tables_top_heap_read_rate:
     title: Top Tables By Heap Block Read Rate Source
@@ -992,6 +1054,7 @@ queries:
         sql_file: metrics/objects_tables_top_heap_read_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -1016,15 +1079,21 @@ queries:
     variants:
       - id: metrics_objects_tables_top_index_block_read_rate_pg14_plus
         min_pg_version: 100000
+        max_pg_version: 189999
         sql_file: metrics/objects_tables_top_index_block_read_rate.sql
-        semantic_columns:
+        semantic_columns: &objects_tables_top_index_block_read_rate_semantics
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
             table: relname
           counters:
             idx_blks_read: idx_blks_read
+      - id: metrics_objects_tables_top_index_block_read_rate_pg19_plus
+        min_pg_version: 190000
+        sql_file: metrics/objects_tables_top_index_block_read_rate_pg19.sql
+        semantic_columns: *objects_tables_top_index_block_read_rate_semantics
 
   metrics.objects_index_usage_delta:
     title: Index Usage Delta Source
@@ -1053,7 +1122,7 @@ queries:
             index: indexrelname
             relation_id: relid
             index_id: indexrelid
-            database_stats_reset: database_stats_reset
+            counter_epoch: counter_epoch
           counters:
             idx_scan: idx_scan
             idx_tup_read: idx_tup_read
@@ -1081,6 +1150,7 @@ queries:
         sql_file: metrics/objects_indexes_top_scan_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -1110,6 +1180,7 @@ queries:
         sql_file: metrics/objects_indexes_top_tuple_read_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -1139,6 +1210,7 @@ queries:
         sql_file: metrics/objects_indexes_top_tuple_fetch_rate.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -1168,6 +1240,7 @@ queries:
         sql_file: metrics/objects_indexes_top_reads_per_scan.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -1198,6 +1271,7 @@ queries:
         sql_file: metrics/objects_indexes_top_fetches_per_scan.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -1228,6 +1302,7 @@ queries:
         sql_file: metrics/objects_indexes_top_reads_per_fetch.sql
         semantic_columns:
           dimensions:
+            counter_epoch: counter_epoch
             database: datname
             relation_id: relid
             schema: schemaname
@@ -1263,7 +1338,7 @@ queries:
             schema: schemaname
             function: funcname
             function_id: funcid
-            database_stats_reset: database_stats_reset
+            counter_epoch: counter_epoch
           counters:
             calls: calls
             total_time_ms: total_time_ms
@@ -1289,6 +1364,9 @@ queries:
         min_pg_version: 100000
         max_pg_version: 129999
         sql_file: metrics/statements_total_time_delta_pg10_pg12.sql
+        column_statuses: &pre19_plan_counters
+          generic_plan_calls: {status: unsupported, reason: PostgreSQL 19 introduced plan usage counts.}
+          custom_plan_calls: {status: unsupported, reason: PostgreSQL 19 introduced plan usage counts.}
         semantic_columns: &metrics_statements_total_time_delta_semantics
           dimensions:
             database: datname
@@ -1301,22 +1379,35 @@ queries:
             entry_stats_since: entry_stats_since
           counters:
             calls: calls
+            generic_plan_calls: generic_plan_calls
+            custom_plan_calls: custom_plan_calls
             rows: rows
             total_exec_time_ms: total_exec_time_ms
       - id: metrics_statements_total_time_delta_pg13
         min_pg_version: 130000
         max_pg_version: 139999
         sql_file: metrics/statements_total_time_delta_pg13.sql
+        column_statuses: *pre19_plan_counters
         semantic_columns: *metrics_statements_total_time_delta_semantics
       - id: metrics_statements_total_time_delta_pg14_pg16
         min_pg_version: 140000
         max_pg_version: 169999
         sql_file: metrics/statements_total_time_delta.sql
+        column_statuses: *pre19_plan_counters
         semantic_columns: *metrics_statements_total_time_delta_semantics
       - id: metrics_statements_total_time_delta_pg17_plus
         min_pg_version: 170000
+        max_pg_version: 189999
         sql_file: metrics/statements_total_time_delta_pg17_plus.sql
+        column_statuses: *pre19_plan_counters
         semantic_columns: *metrics_statements_total_time_delta_semantics
+      - id: metrics_statements_total_time_delta_pg19
+        min_pg_version: 190000
+        sql_file: metrics/statements_total_time_delta_pg19.sql
+        semantic_columns: *metrics_statements_total_time_delta_semantics
+        column_statuses:
+          generic_plan_calls: {status: unsupported, when_null: generic_plan_calls, reason: The installed pg_stat_statements view lacks generic plan counts.}
+          custom_plan_calls: {status: unsupported, when_null: custom_plan_calls, reason: The installed pg_stat_statements view lacks custom plan counts.}
 
   metrics.statements_wal_delta:
     title: SQL WAL Delta Source

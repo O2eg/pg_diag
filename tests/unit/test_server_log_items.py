@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from pg_diag.logscan.model import AutoExplainPlan, LogCoverage, LogRecord, LogWindow
 from pg_diag.logscan.rle import fingerprint
 from pg_diag.logscan.query_links import query_reference
@@ -249,7 +251,6 @@ def test_duration_queries_timezone_buckets_and_incomplete_coverage():
 
 
 def test_duration_queries_invalid_settings_empty_and_invalid_duration():
-    import pytest
     module = _load("duration_queries")
     for seconds in (True, 0, -1, float("nan"), float("inf"), "60"):
         context = _context(_window([]))
@@ -1348,6 +1349,20 @@ def test_query_resource_events_aggregate_slow_queries_and_temp_files() -> None:
     assert slow["total_duration_ms"] == 241.0
     temporary = next(row for row in rows if row["event_type"] == "temporary_file")
     assert temporary["total_temp_bytes"] == 67_108_864
+
+
+def test_maintenance_events_include_repack_and_buffer_reads() -> None:
+    records = [
+        _record(1, "LOG", "duration: 7670.380 ms  statement: REPACK demo", "00000", command_tag="REPACK"),
+        _record(2, "LOG", 'automatic vacuum of table "appdb.public.t": '
+                "buffer usage: 2 hits, 20000 reads, 1 dirtied", "00000"),
+    ]
+    result = _load("maintenance_events").collect(
+        _context(_window(records), inventory={"settings": {"block_size": 8192}})
+    )
+    by_kind = {row["kind"]: row for row in _by(result)}
+    assert by_kind["repack"]["duration_s"] == pytest.approx(7.67038)
+    assert by_kind["autovacuum"]["buffer_bytes"] == 20001 * 8192
 
 
 def test_maintenance_events_apply_thresholds_and_always_keep_failures() -> None:

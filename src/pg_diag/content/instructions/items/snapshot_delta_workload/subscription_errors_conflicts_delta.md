@@ -5,6 +5,8 @@ This instruction belongs to report item `snapshot_delta_workload.subscription_er
 ## What this item shows
 - Apply errors, synchronization errors, and supported logical-replication conflict counters per subscription.
 
+- PostgreSQL 19+ combines table and sequence synchronization errors and includes `confl_update_deleted` in conflicts. Apply errors and conflicts may overlap.
+
 ## What to watch
 - Any new error or conflict and repeated failures for the same subscription.
 
