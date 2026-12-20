@@ -252,17 +252,20 @@ def _parse_legacy_lshw_json(text: str) -> Any:
     if text.strip() == "]":
         return []
 
-    repaired = re.sub(r"}\s+{", "}}, {", text)
+    # Each child starts with an id. Anchor on that field so braces in a
+    # description or a nested configuration do not split the record.
     repaired = re.sub(
-        r'("(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?|true|false|null)\s+{',
-        r"\1}, {",
+        r'([}\]"\d]|true|false|null)\s+(?=\{\s*"id"\s*:)',
+        r"\1}, ",
+        text,
+    )
+    # A chain of selected bridges leaves one dangling terminator per
+    # ancestor, either before the next sibling or at the end of the list.
+    repaired = re.sub(
+        r'}(?:\s*,\s*})+(?=\s*(?:,\s*\{\s*"id"\s*:|,?\s*]\s*$))',
+        "}",
         repaired,
     )
-    # A filtered parent with several matching children can leave the original
-    # parent terminator between the flattened last child and the next record.
-    # Keep the child terminator and discard only that orphaned parent marker.
-    repaired = re.sub(r"}\s*,\s*}\s*,\s*{", "}, {", repaired)
-    repaired = re.sub(r",\s*}\s*]\s*$", "\n]", repaired)
     repaired = re.sub(r",\s*]\s*$", "\n]", repaired)
     repaired = _close_legacy_lshw_unterminated_object(repaired)
     return json.loads(repaired)

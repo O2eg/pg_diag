@@ -1493,13 +1493,20 @@ def _epoch_status(previous_epochs: list[Any], current_epochs: list[Any]) -> str:
     return INTERVAL_OK
 
 
-def _seconds_between(start: str, end: str) -> float:
-    # json_safe serializes UTC datetimes with Z; Python 3.10 requires an
-    # explicit offset when parsing those source timestamps with fromisoformat.
-    start = start[:-1] + "+00:00" if start.endswith("Z") else start
-    end = end[:-1] + "+00:00" if end.endswith("Z") else end
+def _metric_timestamp(value: str) -> datetime:
+    # Python 3.10 needs an explicit UTC offset and accepts only 3 or 6
+    # fractional digits in fromisoformat. PostgreSQL JSON trims trailing zeros.
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
     try:
-        return max((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds(), 0.0)
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%f%z")
+
+
+def _seconds_between(start: str, end: str) -> float:
+    try:
+        return max((_metric_timestamp(end) - _metric_timestamp(start)).total_seconds(), 0.0)
     except ValueError:
         return 0.0
 

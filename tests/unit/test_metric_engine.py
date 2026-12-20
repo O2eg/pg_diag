@@ -62,6 +62,22 @@ def test_chart_intervals_accept_serialized_utc_timestamps(transform: str, expect
     assert result["interval_coverage"]["comparable"] == 1
 
 
+@pytest.mark.parametrize("fraction", ["2", "25", "259", "2591", "25914", "259141"])
+def test_rates_accept_postgres_json_fractional_seconds(fraction: str) -> None:
+    # PostgreSQL JSON omits trailing zeros, even within a single sampling window.
+    result = build_chart_result(
+        {"series": [{"name": "count", "value_ref": "value", "transform": "rate"}]},
+        [
+            {"timestamp": f"2026-12-20T21:57:43.{fraction}+00:00", "rows": [{"value": 1}]},
+            {"timestamp": "2026-12-20T21:57:43.280464+00:00", "rows": [{"value": 2}]},
+        ],
+        {},
+    )
+    expected_us = 280464 - int(fraction.ljust(6, "0"))
+    assert result["interval_coverage"]["comparable"] == 1
+    assert result["series"][0]["points"][-1]["value"] == pytest.approx(1_000_000 / expected_us)
+
+
 @pytest.mark.parametrize("entry", [
     {"name": "rx", "sample_count": 2, "missing_count": -1},
     {"name": "rx", "sample_count": True, "missing_count": 0},

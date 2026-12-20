@@ -261,6 +261,41 @@ def test_table_json_parser_repairs_lshw_0218_filtered_children() -> None:
     assert [row[0] for row in result["rows"]] == ["pci:0", "pci:0", "isa", "pci:1"]
 
 
+@pytest.mark.parametrize("sibling", [False, True])
+def test_table_json_parser_repairs_nested_lshw_0218_bridges(sibling: bool) -> None:
+    # lshw 02.18.85 -class bridge -json prints each selected child inline,
+    # then emits one dangling terminator for each ancestor.
+    output = """
+    [
+      {
+        "id" : "pci:0",
+        "class" : "bridge",
+        "clock" : 33000000      {
+            "id" : "pci:1",
+            "class" : "bridge",
+            "configuration" : {
+              "driver" : "pcieport"
+            }          {
+                "id" : "isa",
+                "class" : "bridge",
+                "description" : "PCI } { bridge"
+              },
+
+          },
+
+      }
+    """
+    if sibling:
+        output += ', {"id" : "pci:2", "class" : "bridge"}'
+    output += "]"
+    with pytest.raises(ValueError, match="cannot parse shell JSON output"):
+        table_json_result(output)
+    result = table_json_result(output, repair_legacy_lshw=True)
+    assert [row[0] for row in result["rows"]] == ["pci:0", "pci:1", "isa"] + (["pci:2"] if sibling else [])
+    assert result["rows"][1][3] == {"driver": "pcieport"}
+    assert result["rows"][2][4] == "PCI } { bridge"
+
+
 def test_table_json_parser_does_not_repair_unrelated_invalid_json() -> None:
     with pytest.raises(ValueError, match="cannot parse shell JSON output"):
         table_json_result('{"broken": }', repair_legacy_lshw=True)
