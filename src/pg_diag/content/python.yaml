@@ -539,3 +539,25 @@ python_sources:
       default_sort:
         column: max_duration_ms
         direction: desc
+  server_log.system_duration_queries:
+    targets: [db]
+    item_type: chart
+    title: System Query Durations By Time Bucket
+    description: Lightweight system probes such as version(), pg_is_in_recovery(), session and WAL status checks; independently retain the global top 2000 SQL/database/stage representatives, then up to 15 per time bucket and stage column, with clickable SQL.
+    python_file: server_log/duration_queries.py
+    settings:
+      bucket_seconds: 60
+      point_limit: 2000
+    function: collect_system
+    timeout_ms: 5000
+  server_log.top_system_duration_queries:
+    targets: [db]
+    title: Top System Queries By Duration
+    description: Top 100 lightweight system-probe SQL/database/user/application/stage groups by maximum duration, with full-window totals, occurrences, first/last times and clickable Query IDs; ranked independently of ordinary queries and chart limits.
+    python_file: server_log/top_duration_queries.py
+    function: collect_system
+    timeout_ms: 5000
+    display:
+      default_sort:
+        column: max_duration_ms
+        direction: desc

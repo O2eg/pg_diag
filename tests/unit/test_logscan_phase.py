@@ -160,6 +160,10 @@ def test_log_catalog_native_id_keeps_first_sample_and_its_truncation(tmp_path, f
     ("top_duration_queries", "duration: 42.0 ms  parse <unnamed>: SELECT 1", "00000"),
     ("top_duration_queries", "duration: 42.0 ms  bind S_1: SELECT 1", "00000"),
     ("top_duration_queries", "duration: 42.0 ms", "00000"),
+    ("system_duration_queries", "duration: 42.0 ms  statement: SELECT version()", "00000"),
+    ("system_duration_queries", "duration: 42.0 ms  parse S_1: SELECT version()", "00000"),
+    ("top_system_duration_queries", "duration: 42.0 ms  execute S_1: SELECT NOT pg_is_in_recovery()", "00000"),
+    ("top_system_duration_queries", "duration: 42.0 ms  bind S_1: SELECT version()", "00000"),
     ("server_lifecycle", 'background worker "parallel worker" (PID 42) exited with exit code 1', "00000"),
     ("lock_waits", "process 42 detected deadlock while waiting for ShareLock on transaction 99 after 1000.032 ms", "00000"),
 ])

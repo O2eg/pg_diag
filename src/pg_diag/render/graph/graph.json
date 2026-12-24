@@ -118,6 +118,14 @@
           "role": "fact"
         },
         {
+          "id": "server_log.system_duration_queries",
+          "role": "fact"
+        },
+        {
+          "id": "server_log.top_system_duration_queries",
+          "role": "fact"
+        },
+        {
           "id": "object_workload.function_workload",
           "role": "support"
         },
@@ -160,6 +168,8 @@
             "server_log.auto_explain_plans",
             "server_log.duration_queries",
             "server_log.top_duration_queries",
+            "server_log.system_duration_queries",
+            "server_log.top_system_duration_queries",
             "server_log.query_resource_events"
           ],
           "evaluator": "plans"

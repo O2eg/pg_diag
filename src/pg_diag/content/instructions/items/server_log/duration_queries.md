@@ -88,6 +88,7 @@ hide other executions; a lack of bars does not prove a lack of database work.
 
 ## Related report items
 
+- [server_log.system_duration_queries](#item-server_log.system_duration_queries) — Lightweight system probes with independent ranking so application SQL cannot evict them.
 - [server_log.top_duration_queries](#item-server_log.top_duration_queries) — Top 100 SQL groups with full-window duration and occurrence statistics.
 - [server_log.lock_waits](#item-server_log.lock_waits) — Recorded lock waits that may explain delays.
 - [server_log.query_termination_events](#item-server_log.query_termination_events) — Timeouts, cancellations and disconnected sessions.

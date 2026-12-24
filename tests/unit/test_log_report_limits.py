@@ -211,8 +211,8 @@ def test_limited_report_is_written_and_json_rerenders_warning(content_path, tmp_
     assert coverage["requested_from"] == "2026-09-25 12:00:03"
     assert coverage["parsed_records"] == 4
     assert len(artifact["query_texts"]) == 1
-    assert len(artifact["items"]) == 21
-    assert sum(item["collection_status"] == "skipped" for item in artifact["items"].values()) == 20
+    assert len(artifact["items"]) == 23
+    assert sum(item["collection_status"] == "skipped" for item in artifact["items"].values()) == 22
     assert all(item["collection_status"] != "error" for item in artifact["items"].values())
     # Independently measure the returned Python graph (not a JSON reparse,
     # which cannot preserve aliases). Keys and presentation metadata are excluded.

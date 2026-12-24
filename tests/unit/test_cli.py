@@ -1020,6 +1020,7 @@ def test_logs_cli_item_type_chart_keeps_only_python_charts(repo_root: Path, tmp_
         "server_log.auto_explain_plans",
         "server_log.duration_queries",
         "server_log.query_termination_events",
+        "server_log.system_duration_queries",
     ]
     assert {item["item_type"] for item in artifact["items"].values()} == {"chart"}
     termination = artifact["items"]["server_log.query_termination_events"]

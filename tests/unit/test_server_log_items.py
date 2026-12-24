@@ -334,6 +334,114 @@ def test_top_duration_queries_empty_window_is_not_an_error():
     assert result.result["row_count"] == 0
 
 
+def test_system_durations_classify_before_ranking_and_keep_stage_identity():
+    records = [
+        _duration(i, 500000 + i, query="SELECT * FROM huge_table", query_id=i + 100)
+        for i in range(30)
+    ] + [
+        _duration(40, 53006.268, query="SELECT version()", query_id=-86323926068950410),
+        _duration(41, 5081.128, query="SELECT version()", query_id=-86323926068950410),
+        _duration(42, 49572.931, query="SELECT NOT pg_is_in_recovery()", query_id=2),
+        _duration(43, 7000, "parse", query="SELECT version()", query_id=-86323926068950410),
+        _duration(44, 3000, "bind", query="SELECT version()", query_id=-86323926068950410),
+        _duration(45, 8000, "execute", query="SHOW TRANSACTION ISOLATION LEVEL", query_id=3),
+        _duration(46, 1, query="SELECT pg_backend_pid()", query_id=4),
+        _duration(47, 999999, query="SELECT version(), pg_sleep(99)", query_id=5),
+        _duration(48, 999999, query="SELECT pg_is_in_recovery() FROM huge_table", query_id=6),
+    ]
+    module = _load("duration_queries")
+    context = _context(_window(records))
+    context.source = {"settings": {"point_limit": 10}}
+    ordinary = module.collect(context)
+    assert min(p["value"] for p in _duration_points(ordinary)) > 500000
+    system = module.collect_system(context)
+    points = _duration_points(system)
+    assert system.result["query_scope"] == "fast_system_probes"
+    assert system.result["raw_event_count"] == 7
+    assert system.result["grouped_repeat_count"] == 1
+    assert len(points) == 6
+    version = next(p for p in points if p["value"] == 53006.268)
+    assert version["tooltip"]["query_ref"] == "-86323926068950410"
+    assert version["tooltip"]["occurrences"] == "2"
+    assert system.result["event_counts_by_stage"] == {
+        "statement": 4, "parse": 1, "bind": 1, "execute": 1,
+    }
+    assert any(p["value"] == 1 for p in points)  # No hidden duration threshold.
+
+
+def test_system_duration_chart_has_independent_global_and_bucket_eviction(monkeypatch):
+    module = _load("duration_queries")
+    monkeypatch.setattr(module, "TOP_QUERIES_PER_BUCKET", 2)
+    records = [
+        replace(_duration(i, 100 + i, query="SELECT version()"), database_name=f"db{i}")
+        for i in range(5)
+    ] + [
+        _duration(61, 50, query="SELECT version()"),
+        _duration(121, 40, query="SELECT version()"),
+        _duration(122, 999999, query="SELECT * FROM business_table"),
+    ]
+    context = _context(_window(records))
+    context.source = {"settings": {"point_limit": 4}}
+    result = module.collect_system(context)
+    assert sorted(p["value"] for p in _duration_points(result)) == [103, 104]
+    assert result.result["raw_event_count"] == 7
+    assert result.result["global_retained_point_count"] == 4
+    assert result.result["global_omitted_point_count"] == 3
+    assert result.result["bucket_omitted_point_count"] == 2
+    assert result.result["minimum_retained_duration_ms"] == 101
+
+
+def test_top_system_durations_evict_groups_but_keep_full_statistics_and_identities():
+    records = [
+        _duration(i, 1000 + i, query="SELECT version()", application_name=f"app{i}")
+        for i in range(105)
+    ] + [
+        _duration(200, 10, query="SELECT version()", application_name="app104", repeat=3),
+        _duration(210, 999999, query="SELECT * FROM pg_stat_activity", application_name="monitor"),
+        _duration(220, 2000, "parse", query="SELECT version()", application_name="app104"),
+        replace(_duration(230, 3000, query="SELECT version()", application_name="app104"),
+                database_name="other"),
+        _duration(240, 4000, query="SELECT version()", application_name="app104", user="bob"),
+    ]
+    result = _load("top_duration_queries").collect_system(_context(_window(records)))
+    rows = _by(result)
+    assert len(rows) == 100
+    assert result.result["raw_event_count"] == 111
+    assert result.result["aggregate_count"] == 108
+    assert result.result["omitted_aggregate_count"] == 8
+    assert rows[0]["max_duration_ms"] == 4000
+    assert rows[-1]["max_duration_ms"] == 1008
+    original = next(row for row in rows if row["max_duration_ms"] == 1104)
+    assert original["total_duration_ms"] == 1134 and original["occurrences"] == 4
+    assert original["first_time"] == "2026-08-31 10:01:44"
+    assert original["last_time"] == "2026-08-31 10:03:22"
+    assert original["query_ref"] == "7"
+
+
+def test_system_durations_reject_missing_truncated_sql_and_plans():
+    records = [
+        _duration(0, 50, query="SELECT version()", query_id=0),
+        _duration(1, 50, "duration_only", query=None),
+        replace(_duration(2, 999, query="SELECT version()"), query_truncated=True),
+        replace(_duration(3, 999, query="SELECT version()"), partial=True),
+        replace(_duration(4, 999, query="SELECT version()"), encoding_degraded=True),
+        _duration(5, 999, query="SELECT version()", auto_explain_plan=AutoExplainPlan(
+            999, "text", "Result", 1, True, True, "select version()",
+        )),
+    ]
+    for name in ("duration_queries", "top_duration_queries"):
+        context = _context(_window(records, ranking_complete=False))
+        context.server_log.query_texts = {"7": "SELECT version()"}
+        result = _load(name).collect_system(context)
+        assert result.result["raw_event_count"] == 1
+        assert result.severity_level == "unknown"
+        assert "incomplete" in result.issues["summary"]["description"].lower()
+        empty = _load(name).collect_system(_context(_window(records[1:])))
+        assert empty.collection_status == "empty"
+        unsupported = _load(name).collect_system(_context(_window([], locale_supported=False)))
+        assert unsupported.collection_status == "unsupported"
+
+
 def test_status_mapping_matrix() -> None:
     module = _load("error_chronology")
     cases = [

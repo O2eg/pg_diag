@@ -644,8 +644,8 @@ def test_report_sections_bound_initially_expanded_items(content_path: Path) -> N
             for item_key, item in section["items"].items()
             if item.get("state", default_state) == "expanded"
         ]
-        # Server logs additionally open both query-duration charts by default.
-        maximum = 7 if section_id == "server_log" else 5
+        # Server logs additionally open all three query-duration charts by default.
+        maximum = 8 if section_id == "server_log" else 5
         assert 3 <= len(expanded) <= maximum, (section_id, expanded)
 
 

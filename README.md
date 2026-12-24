@@ -1146,7 +1146,7 @@ filter combines with `--item-id` or `--tags` by intersection, so
 | --- | --- | --- |
 | `table` | Point-in-time table: SQL rows, `table_json` scripts, Python records | `one-shot`, `snapshots`, `logs` |
 | `text` | Plain text: `plain_text` scripts | `one-shot`, `snapshots` |
-| `chart` | Time-series and event charts from metrics and log items | metric charts in `snapshots`; the two `server_log` charts in `one-shot`/`snapshots` with `--log-depth-time-min` and in `logs` |
+| `chart` | Time-series and event charts from metrics and log items | metric charts in `snapshots`; `server_log` charts in `one-shot`/`snapshots` with `--log-depth-time-min` and in `logs` |
 | `delta` | Table computed over the observation window from its start and end points | `snapshots` |
 
 `--list-item-ids` prints the type of every item in its `TYPE` column, and each
@@ -1247,11 +1247,12 @@ No additional PostgreSQL grants are needed: the reference `pgdiag` role already
 covers `pg_ls_logdir()`, `pg_current_logfile()`, and the log-related settings
 through `pg_monitor`.
 
-The current release ships twenty-one log items: the error chronology, top errors
+The current content pack ships twenty-three log items: the error chronology, top errors
 and top warnings by frequency, crash and recovery markers, deadlocks,
 authentication failures, autovacuum runs, checkpoints, WAL archiver failures,
 transaction ID wraparound pressure, lock waits, `auto_explain` plans by
 duration, ordinary query durations by time bucket and their top-100 table,
+lightweight system-query durations by time bucket and their own top-100 table,
 the log files overview, plus system incidents, server lifecycle,
 replication/WAL transport events, query terminations by minute, query time/temp
 file groups, and heavy/failed maintenance (the log overview needs only
@@ -1285,6 +1286,18 @@ duration, and a sanitized query sample capped at 300 characters. Clicking a
 block opens its sanitized, bounded plan in the bundled read-only
 `pg-explain-viewer`. An SFTP fallback for shell-less SSH
 accounts is planned but deliberately not part of this release.
+
+The system-query duration items isolate lightweight probes such as `version()`,
+`pg_is_in_recovery()`, WAL/replay status, session identity, `current_setting`,
+selected single-setting `SHOW` commands and `SELECT 1`. They require a complete
+recognized SQL form; a costly table scan that happens to call a system function
+is excluded. The [system-query chart instruction](src/pg_diag/content/instructions/items/server_log/system_duration_queries.md)
+lists the supported forms. Classification precedes independent duration-priority
+limits: 2000 representatives globally, then 15 per bucket/stage column for the
+chart, and 100 SQL/database/user/application/stage groups for the table. Longer
+system probes evict shorter probes; application queries never compete for these
+slots. Protocol stages stay separate, SQL links remain clickable, and no extra
+minimum-duration filter is applied. The system chart is expanded by default.
 
 Log collection is bounded to 512 MiB scanned and 128 MiB returned per window.
 An auto_explain record can retain up to 512 KiB; chart plan references have a

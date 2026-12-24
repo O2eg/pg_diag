@@ -14,6 +14,7 @@ from pg_diag.logscan.items_common import (
     coverage_note, empty_result_status, log_clock_offset, resolve_english_window,
 )
 from pg_diag.logscan.query_links import query_reference
+from pg_diag.logscan.system_queries import parse_system_duration
 
 BUCKET_SECONDS = 60
 TOP_QUERIES_PER_BUCKET = 15
@@ -36,7 +37,11 @@ class _Event:
     sequence: int = 0
 
 
-def collect(context: PythonSourceContext) -> PythonSourceResult:
+def collect_system(context: PythonSourceContext) -> PythonSourceResult:
+    return collect(context, system_only=True)
+
+
+def collect(context: PythonSourceContext, *, system_only: bool = False) -> PythonSourceResult:
     window, early = resolve_english_window(context)
     if early is not None:
         return PythonSourceResult(**early)
@@ -53,8 +58,9 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
     catalog = getattr(context.server_log, "query_texts", {})
     buckets: dict[tuple[datetime, str], dict[tuple, _Event]] = defaultdict(dict)
     counts: Counter[str] = Counter()
+    parse = parse_system_duration if system_only else parse_duration
     for sequence, record in enumerate(window.records):
-        duration = parse_duration(record)
+        duration = parse(record)
         if duration is None:
             continue
         duration_ms, stage, query = duration.milliseconds, duration.stage, duration.query
@@ -151,6 +157,8 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
         "bucket_omitted_point_count": bucket_omitted,
         "global_omitted_point_count": global_omitted,
     }
+    if system_only:
+        result["query_scope"] = "fast_system_probes"
     if not total:
         status, severity, issues = empty_result_status(window)
         return PythonSourceResult(
@@ -158,8 +166,9 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
             issues=issues, diagnostics=diagnostics,
         )
     note = coverage_note(window)
+    scope = "system-probe" if system_only else "ordinary"
     description = (
-        f"{total} ordinary duration record(s); {candidates} SQL/database/stage groups across "
+        f"{total} {scope} duration record(s); {candidates} SQL/database/stage groups across "
         f"{bucket_seconds:g}-second buckets; {retained} representative events displayed. "
         f"{total - candidates} repeated events represented by their group's longest event. "
         f"{global_omitted} groups evicted by duration priority under the {point_limit}-point "
@@ -170,6 +179,12 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
         "ordinary durations are included even when the same execution also has a plan. "
         "Do not add this chart to auto_explain or sum stages to infer execution counts or latency."
     )
+    if system_only:
+        description += (
+            " Only recognized lightweight system probes are ranked, independently of the ordinary "
+            "chart. Table scans, other function calls and incomplete SQL are excluded. "
+            "All logged durations are eligible; no extra duration threshold is applied."
+        )
     if note:
         description += " " + note
     severity = "unknown" if note else "ok"
@@ -178,7 +193,10 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
         diagnostics=diagnostics,
         issues={"summary": {
             "severity": severity, "status": "review",
-            "title": "Ordinary statement and protocol-stage durations over time",
+            "title": (
+                "Lightweight system-query and protocol-stage durations over time" if system_only
+                else "Ordinary statement and protocol-stage durations over time"
+            ),
             "description": description,
             "recommendation": "Inspect simultaneous slow statements and protocol stages; open SQL and correlate with lock waits and server events.",
         }, "items": []},

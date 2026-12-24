@@ -10,6 +10,7 @@ from pg_diag.logscan.items_common import (
     coverage_note, empty_result_status, fmt_time, resolve_english_window,
 )
 from pg_diag.logscan.query_links import query_reference
+from pg_diag.logscan.system_queries import parse_system_duration
 
 ROW_LIMIT = 100
 
@@ -28,14 +29,19 @@ class _Group:
     count_complete: bool = True
 
 
-def collect(context: PythonSourceContext) -> PythonSourceResult:
+def collect_system(context: PythonSourceContext) -> PythonSourceResult:
+    return collect(context, system_only=True)
+
+
+def collect(context: PythonSourceContext, *, system_only: bool = False) -> PythonSourceResult:
     window, early = resolve_english_window(context)
     if early is not None:
         return PythonSourceResult(**early)
     catalog = getattr(context.server_log, "query_texts", {})
     groups: dict[tuple, _Group] = {}
+    parse = parse_system_duration if system_only else parse_duration
     for sequence, record in enumerate(window.records):
-        duration = parse_duration(record)
+        duration = parse(record)
         if duration is None:
             continue
         identity = query_reference(duration.query, record.query_id)
@@ -86,6 +92,8 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
         "row_limit": ROW_LIMIT,
         "selection_policy": "maximum_duration_then_total_duration_then_occurrences",
     })
+    if system_only:
+        result["query_scope"] = "fast_system_probes"
     if not ranked:
         status, severity, issues = empty_result_status(window)
         return PythonSourceResult(
@@ -93,8 +101,9 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
         )
     note = coverage_note(window)
     severity = "unknown" if note else "ok"
+    scope = "system-probe" if system_only else "ordinary"
     description = (
-        f"{result['raw_event_count']} ordinary duration record(s) form {len(groups)} "
+        f"{result['raw_event_count']} {scope} duration record(s) form {len(groups)} "
         f"SQL/database/user/application/stage groups; {len(ranked)} shown, "
         f"{result['omitted_aggregate_count']} omitted by the {ROW_LIMIT}-row limit. "
         "Ranked by maximum duration, then total duration and occurrence count. "
@@ -104,13 +113,22 @@ def collect(context: PythonSourceContext) -> PythonSourceResult:
         "duration_only (unknown). Parse/bind are not additional query executions; "
         "do not sum stages to infer end-to-end latency. Auto_explain records are excluded."
     )
+    if system_only:
+        description += (
+            " Only recognized lightweight system probes are ranked, independently of the ordinary "
+            "top 100 and both charts. Table scans, other function calls and incomplete SQL are "
+            "excluded. All logged durations are eligible; no extra duration threshold is applied."
+        )
     if note:
         description += " " + note
     return PythonSourceResult(
         collection_status="ok", result=result, severity_level=severity,
         issues={"summary": {
             "severity": severity, "status": "review",
-            "title": "Top ordinary query durations across the collected window",
+            "title": (
+                "Top lightweight system-query durations across the collected window" if system_only
+                else "Top ordinary query durations across the collected window"
+            ),
             "description": description,
             "recommendation": "Open Query ID to inspect SQL; compare maximum duration, total duration and occurrence count, then correlate the time range and application with waits and server events.",
         }, "items": []},

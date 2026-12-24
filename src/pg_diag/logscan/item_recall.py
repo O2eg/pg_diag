@@ -61,6 +61,8 @@ ITEM_RECALL: dict[str, RecallClauses] = {
     "server_log.auto_explain_plans": compile_clauses([["duration: ", " ms  plan:"]]),
     "server_log.duration_queries": compile_clauses([["duration: "]]),
     "server_log.top_duration_queries": compile_clauses([["duration: "]]),
+    "server_log.system_duration_queries": compile_clauses([["duration: "]]),
+    "server_log.top_system_duration_queries": compile_clauses([["duration: "]]),
     "server_log.wraparound_pressure": compile_clauses(
         [
             ["must be vacuumed within"],

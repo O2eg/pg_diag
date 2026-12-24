@@ -51,6 +51,7 @@ This instruction belongs to report item `server_log.top_duration_queries`.
 
 ## Related report items
 
+- [server_log.top_system_duration_queries](#item-server_log.top_system_duration_queries) — Independent top 100 of lightweight system-probe groups.
 - [server_log.duration_queries](#item-server_log.duration_queries) — Duration-priority chart of ordinary events by time bucket and stage.
 - [server_log.query_resource_events](#item-server_log.query_resource_events) — Query timings together with temporary-file activity.
 - [server_log.lock_waits](#item-server_log.lock_waits) — Lock waits that may explain delays.

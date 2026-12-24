@@ -1427,6 +1427,18 @@ sections:
         state: collapsed
         render:
           empty_message: No ordinary duration records in the collected log window; check log_min_duration_statement, log_min_duration_sample and log_duration.
+      system_duration_queries:
+        python: server_log.system_duration_queries
+        tags: [Logs, SQL]
+        state: expanded
+        render:
+          empty_message: No recognized lightweight system-query durations in the collected log window; check duration logging and the supported query forms in the instruction.
+      top_system_duration_queries:
+        python: server_log.top_system_duration_queries
+        tags: [Logs, SQL]
+        state: collapsed
+        render:
+          empty_message: No recognized lightweight system-query durations in the collected log window; check duration logging and the supported query forms in the instruction.
       log_files_overview:
         python: server_log.log_files_overview
         tags: [Logs, Storage, Configuration]
