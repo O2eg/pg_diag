@@ -271,6 +271,86 @@ def web_service(fake_service):
     return fake_service
 
 
+def test_direct_json_has_no_job_work_or_archive(web_service, tmp_path, monkeypatch):
+    pytest.importorskip('aiohttp')
+    from aiohttp import CookieJar
+    from aiohttp.test_utils import TestClient, TestServer
+    from pg_diag.service.web import create_app
+
+    monkeypatch.chdir(tmp_path)
+    csvlog = tmp_path / 'postgres.csv'
+    csvlog.write_text(
+        '2026-12-24 13:00:00.000 UTC,alice,appdb,42,c,s,7,SELECT,start,3/44,778,'
+        'LOG,00000,duration: 12.5 ms  statement: SELECT 1,,,,,,,,loc,app,client backend,,7\n'
+        '2026-12-24 13:00:01.000 UTC,alice,appdb,42,c,s,8,SELECT,start,3/44,778,'
+        'ERROR,42601,syntax error,,,,,,,,loc,app,client backend,,7\n'
+    )
+    web_service.log_sources['csv'] = {'directory': str(tmp_path), 'timezone': 'UTC'}
+
+    async def check():
+        app = create_app(web_service)
+        endpoint = '/api/one-shot'
+        data = {'item_id': 'os.kernel_version'}
+        async with TestClient(TestServer(app), cookie_jar=CookieJar(unsafe=True)) as client:
+            assert (await client.post(endpoint, json=data)).status == 401
+            for role in ('reader', 'writer'):
+                session = await (await client.get('/api/session')).json()
+                response = await client.post('/login', json={'username': role, 'password': 'test-password'},
+                                             headers={'X-CSRF-Token': session['csrf']})
+                headers = {'X-CSRF-Token': (await response.json())['csrf']}
+                if role == 'reader':
+                    assert (await client.post(endpoint, json=data, headers=headers)).status == 403
+                    await client.post('/logout', json={}, headers=headers)
+            assert (await client.post(endpoint, json=data)).status == 403
+            assert (await (await client.get('/api/catalog')).json())['direct_modes'] == ['one-shot', 'snapshots', 'logs']
+            for bad in [{}, {'item_id': ['a']}, {'item_id': 'no.item'}, {**data, 'argv': []},
+                        {**data, 'target': {'database': 'other'}}]:
+                assert (await client.post(endpoint, json=bad, headers=headers)).status == 400
+            root = web_service.data_dir
+
+            def outputs():
+                return {p for name in ('archives', 'work') for p in (root / name).rglob('*')}
+
+            before = outputs()
+            response = await client.post(endpoint, json=data, headers=headers)
+            assert response.status == 200 and response.content_type == 'application/json'
+            report = await response.json()
+            assert list(report['items']) == [data['item_id']]
+            assert report['items'][data['item_id']]['collection_status'] == 'ok'
+            logs = dict(selection=dict(item_ids=['server_log.duration_queries', 'server_log.top_errors']),
+                        log_source='csv', log_depth_time_min=5)
+            for bad in [dict(logs, log_source='/tmp'), dict(logs, log_depth_time_min=0),
+                        dict(logs, log_directory='/tmp'), dict(logs, target={})]:
+                assert (await client.post('/api/logs', json=bad, headers=headers)).status == 400
+            response = await client.post('/api/logs', json=logs, headers=headers)
+            assert response.status == 200, await response.text()
+            report = await response.json()
+            assert set(report['items']) == set(logs['selection']['item_ids'])
+            assert report['runtime']['log_depth_time_min'] == 5
+            for item in report['items'].values():
+                assert item['collection_status'] == 'ok', item.get('diagnostics')
+            sample = dict(item_id='snapshot_charts_os.os_cpu_utilization', duration_seconds=30, interval_seconds=5)
+            for bad in [dict(sample, duration_seconds=1), dict(sample, interval_seconds=0), dict(sample, timeout='2s')]:
+                assert (await client.post('/api/snapshots', json=bad, headers=headers)).status == 400
+            response = await client.post(endpoint, json={**data, 'timeout': '1ms'}, headers=headers)
+            assert response.status == 504
+            response = await client.post('/api/snapshots', json=sample, headers=headers)
+            assert response.status == 200, await response.text()
+            assert await response.content.readexactly(1) == b'\n'
+            assert (await client.post(endpoint, json=data, headers=headers)).status == 409
+            assert (await client.post('/api/jobs', json={'profile': PROFILE},
+                                      headers={**headers, 'Idempotency-Key': 'during-direct'})).status == 409
+            report = await response.json()
+            assert report['items'][sample['item_id']]['collection_status'] == 'ok'
+            assert len(report['snapshots']) >= 6
+            assert not app['runtime'].state.jobs() and outputs() == before
+            assert not list(tmp_path.rglob('report.*'))
+            monkeypatch.setattr(app['runtime'].state, 'jobs', lambda active: [{'slot': 'web'}])
+            assert (await client.post(endpoint, json=data, headers=headers)).status == 409
+
+    asyncio.run(check())
+
+
 def test_http_roles_csrf_output_download_and_revision(web_service):
     pytest.importorskip('aiohttp')
     from aiohttp import CookieJar

@@ -50,7 +50,7 @@ from .ssh_transport import SshConfig
 
 async def collect_snapshots(
     content: ContentPack,
-    out_dir: str | Path,
+    out_dir: str | Path | None,
     dsn: str | None,
     connection_kwargs: dict[str, Any],
     collection_mode: str = runtime_config.LOCAL_COLLECTION_MODE,
@@ -565,6 +565,9 @@ async def _execute_query_batch(
     snapshot = {"timestamp": utc_now(), "items": {}}
     items: dict[str, dict[str, Any]] = {}
     error_counts: Counter[str] = Counter()
+    if not queries:
+        # A host-only window still needs timestamps, but has no database connection.
+        return snapshot, items, error_counts
     batch_context = QueryBatchContext(queries)
     async with conn.transaction(readonly=True):
         for planned in queries:

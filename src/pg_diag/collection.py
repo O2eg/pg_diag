@@ -87,7 +87,7 @@ async def _collection_step(mode: str, function: Any, /, *args: Any, **kwargs: An
 
 
 def _prepare_collection(
-    content: ContentPack, out_dir: str | Path, mode: str, collection_mode: str,
+    content: ContentPack, out_dir: str | Path | None, mode: str, collection_mode: str,
     json_out: str | Path | None, html_out: str | Path | None,
     output_formats: str | Iterable[str] | None, content_validated: bool,
     item_id: str | Iterable[str] | None, tags: Iterable[str] | None,
@@ -118,7 +118,12 @@ def _prepare_collection(
         item_type=requested_item_types,
     )
 
-    json_path, html_path = report_output_paths(out_dir, json_out, html_out, output_formats)
+    if out_dir is None:
+        if any(x is not None for x in (json_out, html_out, output_formats)):
+            raise ValueError("In-memory collection cannot specify output files or formats")
+        json_path = html_path = None
+    else:
+        json_path, html_path = report_output_paths(out_dir, json_out, html_out, output_formats)
     return (requested_item_ids, requested_tags, requested_item_types,
             requirements, json_path, html_path)
 
@@ -126,7 +131,7 @@ def _prepare_collection(
 async def start_collection(
     *,
     content: ContentPack,
-    out_dir: str | Path,
+    out_dir: str | Path | None,
     dsn: str | None,
     connection_kwargs: dict[str, Any],
     mode: str,

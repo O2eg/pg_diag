@@ -23,7 +23,7 @@ from .ssh_transport import SshConfig
 
 async def collect_one_shot(
     content: ContentPack,
-    out_dir: str | Path,
+    out_dir: str | Path | None,
     dsn: str | None,
     connection_kwargs: dict[str, Any],
     collection_mode: str = runtime_config.DEFAULT_COLLECTION_MODE,
@@ -40,6 +40,7 @@ async def collect_one_shot(
     log_depth_time_min: int | None = None,
     item_type: str | Iterable[str] | None = None,
 ) -> dict[str, Any]:
+    """Return a validated report. Pass out_dir=None to skip all report files."""
     run = await start_collection(
         content=content,
         out_dir=out_dir,

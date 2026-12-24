@@ -17,6 +17,7 @@ from .catalog import catalog
 from .common import ServiceError, digest, seconds
 from .config import METRICS, load_settings, read_yaml, validate_automation, validate_profile
 from .control import DaemonControl
+from .direct import collect_direct, direct_profile
 from .host import Inventory, host_info
 from .runner import Runtime
 
@@ -34,6 +35,14 @@ def create_app(settings):
     inventory = Inventory(settings)
     auth = Auth(settings.web['users_file'])
     cookie = 'pg_diag_session'
+    # Direct reads use the same manual slot as submit, retry and repack.
+    manual = asyncio.Lock()
+
+    async def admit(operation, *args, **kwargs):
+        if manual.locked():
+            raise ServiceError('slot_busy', 'The web slot is busy', 409)
+        async with manual:
+            return await operation(*args, **kwargs)
 
     @web.middleware
     async def access(request, handler):
@@ -112,7 +121,37 @@ def create_app(settings):
         return web.Response(text=files(package).joinpath(path).read_text(), content_type=allowed[name])
 
     async def get_catalog(request):
-        return web.json_response({**catalog(), 'metrics': METRICS, 'log_sources': list(settings.log_sources)})
+        return web.json_response({**catalog(), 'metrics': METRICS, 'log_sources': list(settings.log_sources),
+                                  'direct_modes': catalog()['commands']})
+
+    async def direct(request):
+        data = await body(request)
+        mode = request.match_info['mode']
+        profile = direct_profile(mode, data, settings)
+        target = await inventory.resolve_target(data['target'], logs=mode == 'logs') if 'target' in data else None
+        stream = web.StreamResponse(headers={'Content-Type': 'application/json; charset=utf-8',
+                                             'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
+        async def heartbeat():
+            # JSON permits leading whitespace. Keep an idle HTTP proxy alive during sampling.
+            if not auth.session(request.cookies.get(cookie), touch=False):
+                raise ServiceError('unauthorized', 'Session expired', 401)
+            if not stream.prepared:
+                await stream.prepare(request)
+            await stream.write(b'\n')
+
+        try:
+            payload = await admit(collect_direct, runtime, profile, target, request.transport, heartbeat)
+            if not auth.session(request.cookies.get(cookie), touch=False):
+                raise ServiceError('unauthorized', 'Session expired', 401)
+        except ServiceError as exc:
+            if not stream.prepared:
+                raise
+            payload = json.dumps(exc.payload()).encode()
+        if not stream.prepared:
+            return web.Response(body=payload, content_type='application/json', charset='utf-8')
+        await stream.write(payload)
+        return stream
 
     async def jobs(request):
         return web.json_response({'jobs': [public_job(j) for j in runtime.state.jobs()],
@@ -137,7 +176,7 @@ def create_app(settings):
             raise ServiceError('invalid_request', 'Provide an Idempotency-Key of at most 200 characters')
         actor = request['session']['user']
         target = await inventory.resolve_target(data['target'], logs=profile['command'] == 'logs') if 'target' in data else None
-        job = await asyncio.to_thread(runtime.submit, profile, actor, key=f'{actor}:{key}', target=target)
+        job = await admit(asyncio.to_thread, runtime.submit, profile, actor, key=f'{actor}:{key}', target=target)
         return web.json_response(public_job(job), status=202)
 
     async def cancel(request):
@@ -153,11 +192,12 @@ def create_app(settings):
         previous = old.get('target')
         target = await inventory.resolve_target({key: previous.get(key) for key in ('instance_id', 'database', 'identity')},
                  logs=old['profile']['command'] == 'logs', previous=previous) if previous and previous.get('identity') else None
-        job = await asyncio.to_thread(runtime.submit, old['profile'], actor, key=f'{actor}:{key}', retry_of=old['id'], target=target)
+        job = await admit(asyncio.to_thread, runtime.submit, old['profile'], actor,
+                          key=f'{actor}:{key}', retry_of=old['id'], target=target)
         return web.json_response(public_job(job), status=202)
 
     async def repack(request):
-        job = await asyncio.to_thread(runtime.retry_archive, request.match_info['id'])
+        job = await admit(asyncio.to_thread, runtime.retry_archive, request.match_info['id'])
         return web.json_response(public_job(job), status=202)
 
     async def events(request):
@@ -291,6 +331,7 @@ def create_app(settings):
     app.add_routes([
         web.get('/', index), web.get('/assets/{name}', asset), web.get('/api/session', session_info),
         web.post('/login', login), web.post('/logout', logout), web.get('/api/catalog', get_catalog),
+        web.post('/api/{mode:one-shot|snapshots|logs}', direct),
         web.get('/api/jobs', jobs), web.post('/api/jobs', submit), web.get('/api/jobs/{id}', job),
         web.post('/api/jobs/{id}/cancel', cancel), web.post('/api/jobs/{id}/retry', retry),
         web.post('/api/jobs/{id}/archive/retry', repack), web.get('/api/jobs/{id}/events', events),

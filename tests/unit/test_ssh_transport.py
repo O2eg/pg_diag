@@ -1104,7 +1104,9 @@ def test_asyncssh_end_to_end_forward_shell_sftp_and_local_python_evaluation(
         echo_server = await asyncio.start_server(_echo_handler, "127.0.0.1", 0)
         echo_port = int(echo_server.sockets[0].getsockname()[1])
         pgdata = tmp_path / "pgdata"
-        pgdata.mkdir(mode=0o755)
+        pgdata.mkdir()
+        # Exercise the unsafe-permissions finding even with a restrictive umask.
+        pgdata.chmod(0o755)
         transport: SshTransport | None = None
         try:
             transport = await SshTransport.connect(

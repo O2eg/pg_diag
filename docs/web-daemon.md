@@ -106,6 +106,46 @@ the slot until packaging has been attempted. Retrying any job starts a new job
 in the web slot using its original report parameters. Repackaging an archive
 failure reuses the collected files and preserves their original completion time.
 
+### Direct JSON without report files
+
+A writer can read `GET /api/catalog` and choose a mode from `direct_modes`.
+Use the session cookie, `X-CSRF-Token` and `Content-Type: application/json`
+for each POST. The body of a successful response is the complete report
+object. Read the selected entries under `items`, including `collection_status`,
+`result`, and the top-level `snapshots` and `snapshot_schemas` for sampled data.
+Charts are JSON series with presentation metadata. Tables carry columns and rows.
+
+| Endpoint | JSON request | Meaning |
+|---|---|---|
+| `POST /api/one-shot` | `{"item_id":"os.disk_usage"}` | Current disk usage on this host |
+| `POST /api/snapshots` | `{"item_id":"snapshot_charts_os.os_cpu_utilization","duration_seconds":60,"interval_seconds":5}` | Measure CPU for the next minute, sampling every five seconds |
+| `POST /api/logs` | `{"selection":{"item_ids":["server_log.duration_queries","server_log.top_errors"]},"log_source":"postgres_csv","log_depth_time_min":15}` | Query duration chart and error table for the last 15 minutes ending at the newest CSV record |
+
+Supply exactly one `item_id` or `selection`. The latter accepts the usual
+profile selectors, including lists of IDs, tags, or `{"all":true}`, optionally
+filtered by `item_types`. Use the item modes from the node catalog. The optional
+`target` follows the instance, identity and database checks of a manual job.
+For logs choose either a named `log_source` from the catalog or an instance
+`target`. The service resolves the path. Supplying a filesystem path is rejected.
+
+Snapshot windows are 30 to 86400 seconds, steps are 5 to 600 seconds, and at most
+300 scheduled points are allowed. Defaults are 300 and 5 seconds. Logs accept
+1 to 10080 minutes and default to 10. For one-shot and snapshots the defaults
+are `disable_ddl=true` and `log_depth_time_min=0`. Set these explicitly to
+include DDL or logs. All modes support `strip_meta` and `timeout` (e.g. `"120s"`).
+The default timeout is 20 seconds for one-shot, window plus 60 seconds for
+snapshots, and 310 seconds for logs. The log reader has its own 300 second limit.
+
+The manual slot is held during collection. Busy requests return HTTP 409.
+No job, report file, progress log or archive is created. The worker returns
+JSON up to 192 MiB. Keep the connection open. For long requests, a newline
+every 15 seconds keeps idle proxies connected. This is valid leading JSON
+whitespace. Check for an `error` field even on HTTP 200, since errors after
+the first heartbeat cannot change the status. Disconnecting stops the direct
+worker. Use a regular job for history and downloadable files.
+
+### Archived jobs
+
 Cancellation and owner shutdown stop the CLI and its descendants, including
 children that create another session. A temporary per-job Linux child subreaper
 holds an inherited slot lock and watches a pipe owned only by web/daemon. EOF

@@ -31,7 +31,7 @@ from .ssh_transport import SshConfig
 
 async def _collect_logs(
     content: ContentPack,
-    out_dir: str | Path,
+    out_dir: str | Path | None,
     log_directory: str,
     depth_minutes: int,
     collection_mode: str = runtime_config.LOCAL_COLLECTION_MODE,
