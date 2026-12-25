@@ -129,7 +129,14 @@ For logs choose either a named `log_source` from the catalog or an instance
 `target`. The service resolves the path. Supplying a filesystem path is rejected.
 
 Snapshot windows are 30 to 86400 seconds, steps are 5 to 600 seconds, and at most
-300 scheduled points are allowed. Defaults are 300 and 5 seconds. Logs accept
+300 scheduled points are allowed. Defaults are 300 and 5 seconds. A direct
+snapshot must also fit within the remaining eight-hour login session. Each
+heartbeat refreshes the 30-minute idle timer. Logout and the absolute session
+expiry still stop collection. A window that cannot fit returns HTTP 400
+(`session_too_short`) before collection starts. Allow time for final processing
+or use an archived job for longer windows.
+
+Logs accept
 1 to 10080 minutes and default to 10. For one-shot and snapshots the defaults
 are `disable_ddl=true` and `log_depth_time_min=0`. Set these explicitly to
 include DDL or logs. All modes support `strip_meta` and `timeout` (e.g. `"120s"`).

@@ -1537,6 +1537,7 @@ def test_log_column_order_preserves_query_links_sorting_and_exports(tmp_path: Pa
         "server_log.top_errors": ["occurrences", "sql_state", "query_id"],
         "server_log.query_resource_events": ["event_type", "total_temp_bytes", "max_duration_ms", "query_id"],
         "server_log.top_duration_queries": ["max_duration_ms", "occurrences", "query_id"],
+        "server_log.top_system_duration_queries": ["max_duration_ms", "occurrences", "query_id"],
         "server_log.lock_waits": ["first_time", "wait_ms", "query_id"],
     }
     names = ["message", "occurrences", "first_time", "severity", "sql_state", "database_name",

@@ -271,6 +271,53 @@ def web_service(fake_service):
     return fake_service
 
 
+def test_direct_snapshot_checks_bounds_and_active_session(web_service, monkeypatch):
+    pytest.importorskip('aiohttp')
+    from types import SimpleNamespace
+    from aiohttp import CookieJar
+    from aiohttp.test_utils import TestClient, TestServer
+    from pg_diag.service import auth, web
+
+    # Advance only the session clock, leaving the HTTP client's timers alone.
+    clock = time.monotonic()
+    monkeypatch.setattr(auth, 'time', SimpleNamespace(monotonic=lambda: clock))
+    calls = []
+
+    async def sample(runtime, profile, target, transport, heartbeat):
+        nonlocal clock
+        calls.append(profile['command'])
+        for _ in range(4):
+            clock += 900
+            await heartbeat()
+        return b'{"items":{}}'
+
+    monkeypatch.setattr(web, 'collect_direct', sample)
+
+    async def check():
+        app = web.create_app(web_service)
+        async with TestClient(TestServer(app), cookie_jar=CookieJar(unsafe=True)) as client:
+            session = await (await client.get('/api/session')).json()
+            login = await client.post('/login', json={'username': 'writer', 'password': 'test-password'},
+                                      headers={'X-CSRF-Token': session['csrf']})
+            headers = {'X-CSRF-Token': (await login.json())['csrf']}
+
+            async def request(duration):
+                return await client.post('/api/snapshots', headers=headers, json={
+                    'item_id': 'snapshot_charts_os.os_cpu_utilization',
+                    'duration_seconds': duration, 'interval_seconds': 120,
+                })
+
+            assert (await request(10**400)).status == 400
+            response = await request(3600)
+            assert response.status == 200 and await response.json() == {'items': {}}
+            # One hour into an eight-hour session, a further 7.5 h cannot fit.
+            response = await request(27000)
+            assert response.status == 400 and (await response.json())['error'] == 'session_too_short'
+            assert calls == ['snapshots']
+
+    asyncio.run(check())
+
+
 def test_direct_json_has_no_job_work_or_archive(web_service, tmp_path, monkeypatch):
     pytest.importorskip('aiohttp')
     from aiohttp import CookieJar
@@ -343,10 +390,16 @@ def test_direct_json_has_no_job_work_or_archive(web_service, tmp_path, monkeypat
             report = await response.json()
             assert report['items'][sample['item_id']]['collection_status'] == 'ok'
             assert len(report['snapshots']) >= 6
-            assert not app['runtime'].state.jobs() and outputs() == before
+            assert not State(root).jobs() and outputs() == before
             assert not list(tmp_path.rglob('report.*'))
-            monkeypatch.setattr(app['runtime'].state, 'jobs', lambda active: [{'slot': 'web'}])
+            # A real active job must also prevent direct collection in the reverse order.
+            hold = web_service.path.parent / 'hold'
+            hold.touch()
+            started = await client.post('/api/jobs', json={'profile': PROFILE},
+                                        headers={**headers, 'Idempotency-Key': 'before-direct'})
+            assert started.status == 202
             assert (await client.post(endpoint, json=data, headers=headers)).status == 409
+            hold.unlink()
 
     asyncio.run(check())
 

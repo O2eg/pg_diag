@@ -340,6 +340,8 @@ __PG_DIAG_GRAPH_RENDER_JS__
     const SEVERITY_LEVEL_RANK = {high: 4, medium: 3, ok: 2, unknown: 1};
     const CELL_COLLAPSED_LINE_LIMIT = 6;
     // Compact identifying fields and impact metrics precede SQL; long evidence follows it.
+    const DURATION_COLUMNS = ["max_duration_ms", "total_duration_ms", "query_id", "occurrences",
+      "event_type", "database_name", "user_name", "application_name", "first_time", "last_time", "count_complete"];
     const LOG_TABLE_COLUMN_ORDER = {
       "server_log.error_chronology": ["first_time", "severity", "query_id", "message", "repeat_count", "sql_state", "database_name", "user_name", "last_time", "process_id", "backend_type", "partial"],
       "server_log.top_errors": ["occurrences", "sql_state", "query_id", "message_sample", "severity_worst", "distinct_databases", "distinct_users", "first_seen", "last_seen"],
@@ -347,7 +349,8 @@ __PG_DIAG_GRAPH_RENDER_JS__
       "server_log.deadlock_events": ["log_time", "database_name", "query_id", "repeat_count", "user_name", "process_id", "message", "detail"],
       "server_log.lock_waits": ["first_time", "wait_ms", "query_id", "event", "waiting_pid", "holder_pids", "repeat_count", "database_name", "user_name", "lock_type", "target_kind", "relation_oid", "database_oid", "queue_depth", "last_time"],
       "server_log.query_resource_events": ["event_type", "total_temp_bytes", "max_duration_ms", "query_id", "total_duration_ms", "max_temp_bytes", "occurrences", "database_name", "distinct_users", "user_name", "application_name", "first_time", "last_time", "message_sample", "database_partial", "collector_generated"],
-      "server_log.top_duration_queries": ["max_duration_ms", "total_duration_ms", "query_id", "occurrences", "event_type", "database_name", "user_name", "application_name", "first_time", "last_time", "count_complete"],
+      "server_log.top_duration_queries": DURATION_COLUMNS,
+      "server_log.top_system_duration_queries": DURATION_COLUMNS,
       "server_log.authentication_failures": ["failures", "user_name", "connection_from", "database_name", "query_id", "sql_state", "message_sample", "first_seen", "last_seen"],
       "server_log.autovacuum_runs": ["log_time", "kind", "elapsed_s", "query_id", "relation", "database_name", "aggressive", "repeat_count", "detail"],
       "server_log.maintenance_events": ["log_time", "kind", "duration_s", "query_id", "relation", "impact_score", "inclusion_reason", "occurrences", "database_name", "severity", "sql_state", "aggressive", "pages_removed", "relation_pages_after", "scanned_pages", "processed_pages", "processed_bytes", "buffer_bytes", "wal_bytes", "tuples_removed", "dead_not_removable", "application_name", "message"],

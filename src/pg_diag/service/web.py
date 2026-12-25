@@ -76,7 +76,7 @@ def create_app(settings):
         return response
 
     app = web.Application(middlewares=[access], client_max_size=1_100_000)
-    app['runtime'], app['auth'] = runtime, auth
+    maintenance = web.AppKey('maintenance', asyncio.Task)
 
     async def body(request):
         value = await request.json()
@@ -128,13 +128,17 @@ def create_app(settings):
         data = await body(request)
         mode = request.match_info['mode']
         profile = direct_profile(mode, data, settings)
+        if mode == 'snapshots' and profile['parameters']['duration_seconds'] >= auth.remaining_lifetime(request['session']):
+            raise ServiceError('session_too_short', 'Snapshot window exceeds the remaining session. '
+                               'Sign in again, shorten the window or submit an archived job.')
         target = await inventory.resolve_target(data['target'], logs=mode == 'logs') if 'target' in data else None
         stream = web.StreamResponse(headers={'Content-Type': 'application/json; charset=utf-8',
                                              'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
         async def heartbeat():
             # JSON permits leading whitespace. Keep an idle HTTP proxy alive during sampling.
-            if not auth.session(request.cookies.get(cookie), touch=False):
+            # An active collection counts as activity, but never extends the absolute session lifetime.
+            if not auth.session(request.cookies.get(cookie)):
                 raise ServiceError('unauthorized', 'Session expired', 401)
             if not stream.prepared:
                 await stream.prepare(request)
@@ -316,12 +320,12 @@ def create_app(settings):
                 await asyncio.to_thread(runtime.tick)
                 await asyncio.to_thread(control.status)
                 await asyncio.sleep(1)
-        app['maintenance'] = asyncio.create_task(maintain())
+        app[maintenance] = asyncio.create_task(maintain())
 
     async def cleanup(app):
-        app['maintenance'].cancel()
+        app[maintenance].cancel()
         try:
-            await app['maintenance']
+            await app[maintenance]
         except asyncio.CancelledError:
             pass
         await asyncio.to_thread(runtime.stop)

@@ -40,7 +40,7 @@ _RESERVED_ALIASES = frozenset({
     "limit", "offset", "fetch", "for", "having", "window", "as",
 })
 _TOKEN = re.compile(
-    r"(?P<space>\s+|--[^\n]*(?:\n|$))|(?P<block>/\*)"
+    r"(?P<space>\s+|--[^\r\n]*)|(?P<block>/\*)"
     r"|(?P<string>'(?:[^']|'')*')|(?P<quoted>\"(?:[^\"]|\"\")*\")"
     r"|(?P<name>[A-Za-z_][A-Za-z_0-9$]*)|(?P<parameter>\$[1-9][0-9]*)"
     r"|(?P<number>[0-9]+)|(?P<symbol>::|[(),.;])"

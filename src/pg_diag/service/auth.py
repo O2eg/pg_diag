@@ -37,11 +37,15 @@ class Auth:
         self.attempts = {}
         self.lock = threading.RLock()
 
+    @staticmethod
+    def remaining_lifetime(session):
+        return session['created'] + 8 * 3600 - time.monotonic()
+
     def session(self, token, *, touch=True):
         with self.lock:
             item = self.sessions.get(token)
             now = time.monotonic()
-            if item and (now - item['created'] > 8 * 3600 or now - item['last'] > (1800 if item['user'] else 300)):
+            if item and (self.remaining_lifetime(item) <= 0 or now - item['last'] > (1800 if item['user'] else 300)):
                 self.sessions.pop(token, None)
                 item = None
             if item and touch:

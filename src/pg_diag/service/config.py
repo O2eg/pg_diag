@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import copy
 import ipaddress
-import math
 import shutil
 import sys
 import threading
@@ -68,7 +67,7 @@ def fields(value, allowed, required=(), name='configuration'):
 
 def number(value, low, high, name, *, integer=False):
     if (isinstance(value, bool) or not isinstance(value, (float, int))
-            or not math.isfinite(value) or not low <= value <= high
+            or not low <= value <= high
             or (integer and not isinstance(value, int))):
         raise ServiceError('invalid_config', f'{name} must be between {low} and {high}')
     return value
